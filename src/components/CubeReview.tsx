@@ -42,7 +42,8 @@ import {
   owns,
   isStaple,
   relevantCardIds,
-  lastChange,
+  changeList,
+  longDate,
   loadDecisions,
   mergeDecisions,
   reloadSyncedData,
@@ -53,7 +54,9 @@ import {
   searchText,
   setIds,
   shortDate,
+  type ChangeKind,
   type CmcFacet,
+  type CubeChange,
   type ColorFacet,
   type CubeKey,
   type Decisions,
@@ -89,15 +92,17 @@ import { Sheet } from "./Sheet";
 
 type View = "home" | "compare" | "changelog" | "all" | "decisions" | "summary" | "shape" | "bench" | "commit";
 type Member = "in" | "out" | "any";
-type LogTag = "all" | "current" | "past" | "tried";
+type LogKind = "all" | "add" | "cut";
 type Layout = "grid" | "list";
-type SortKey = "name" | "cmc" | "recent" | "grade" | "role";
+type SortKey = "name" | "cmc" | "grade" | "role";
 type StatusFilter = Status | "none";
 
 interface Ui {
   member: Record<CubeKey, Member>;
   log: LogKey;
-  logTag: LogTag;
+  logKind: LogKind;
+  /** Changelog: only adds that are still in and cuts that are still out. */
+  logStands: boolean;
   hideMine: boolean;
   layout: Partial<Record<View, Layout>>;
   sort: Partial<Record<View, SortKey>>;
@@ -118,7 +123,8 @@ interface Ui {
 const DEFAULT_UI: Ui = {
   member: { mine: "out", lsv: "in", mtgo: "any", arena: "any" },
   log: "lsv",
-  logTag: "all",
+  logKind: "all",
+  logStands: false,
   hideMine: false,
   layout: {},
   sort: {},
@@ -244,7 +250,7 @@ function useReviewState() {
   const [decisions, setDecisions] = useState<Decisions>(loadDecisions);
   // Tested once: if storage is blocked, every save would fail the same way.
   const [saveFailed] = useState(() => !storageWritable());
-  const [detail, setDetail] = useState<{ ids: string[]; index: number } | null>(null);
+  const [detail, setDetail] = useState<{ ids: string[]; index: number; /** The list entries' keys, when they aren't just the ids. */ keys?: string[] } | null>(null);
   // Bumped when hand-added cards change, so card lists recompute.
   const [extrasVersion, setExtrasVersion] = useState(0);
   // Bumped when a printing is chosen, so images re-render.
@@ -382,7 +388,11 @@ export function CubeReview({ onOpenChecklist }: { onOpenChecklist?: () => void }
   // The home-page row a list was opened from ("New in LSV"), shown as its title.
   const [listTitle, setListTitle] = useState<string | undefined>(() => historyTitle());
   const [filtersOpen, setFiltersOpen] = useState(false);
-  const [selId, setSelId] = useState<string | null>(null);
+  // The selected list entry's key: the card id, or in the changelog that plus the date and kind of change
+  // (a card can be listed on several dates).
+  const [selKey, setSelKey] = useState<string | null>(null);
+  // Changelog dates folded shut.
+  const [closedDates, setClosedDates] = useState<ReadonlySet<string>>(new Set());
   const [paging, setPaging] = useState({ key: "", n: PAGE });
   const [fullSize, setFullSize] = useState(false);
   const gridRef = useRef<HTMLDivElement>(null);
@@ -412,7 +422,8 @@ export function CubeReview({ onOpenChecklist }: { onOpenChecklist?: () => void }
   const goView = (v: View, preset: Partial<Ui> = {}, title?: string) => {
     patch({ ...CLEAN, ...preset });
     setQ("");
-    setSelId(null);
+    setSelKey(null);
+    setClosedDates(new Set());
     setView(v);
     setListTitle(title);
     window.history.pushState({ fromHome: true, title }, "", `/my-cube/${v}`);
@@ -436,7 +447,9 @@ export function CubeReview({ onOpenChecklist }: { onOpenChecklist?: () => void }
   };
 
   const layout: Layout = view === "home" ? "grid" : (ui.layout[view] ?? (view === "changelog" ? "list" : "grid"));
-  const sort: SortKey = view === "home" ? "name" : (ui.sort[view] ?? (view === "changelog" ? "recent" : ui.archetype ? "role" : "name"));
+  const savedSort = view === "home" ? "name" : (ui.sort[view] ?? (ui.archetype ? "role" : "name"));
+  // The changelog once had its own "recent" sort; it's always newest date first now.
+  const sort: SortKey = (savedSort as string) === "recent" ? "name" : savedSort;
 
   /** The card's role (P/E/F) in the archetype being filtered on, if any. */
   const roleIn = useCallback(
@@ -453,15 +466,18 @@ export function CubeReview({ onOpenChecklist }: { onOpenChecklist?: () => void }
     [],
   );
 
+  /** Every change in the chosen changelog, before the Adds / Cuts switch. */
+  const logChanges = useMemo(
+    () =>
+      changeList(data.changelogs[ui.log]).filter(
+        (c) => hasCard(c.id) && !(ui.logStands && !c.stands) && !(ui.hideMine && members.mine.has(c.id)),
+      ),
+    [ui.log, ui.logStands, ui.hideMine],
+  );
   const logCounts = useMemo(() => {
-    const entries = data.changelogs[ui.log];
-    return {
-      all: entries.length,
-      current: entries.filter((e) => e.current).length,
-      past: entries.filter((e) => !e.current).length,
-      tried: entries.filter((e) => e.adds.length && !e.current).length,
-    };
-  }, [ui.log]);
+    const n = (kind: ChangeKind) => logChanges.filter((c) => c.kind === kind).length;
+    return { all: logChanges.length, add: n("add"), cut: n("cut") };
+  }, [logChanges]);
 
   const decided = useMemo(
     () => Object.entries(decisions).filter(([id, d]) => d.status && hasCard(id)),
@@ -477,18 +493,7 @@ export function CubeReview({ onOpenChecklist }: { onOpenChecklist?: () => void }
       case "compare":
         return cubeUnion.filter((id) => matchesMembers(id, ui.member));
       case "changelog":
-        return data.changelogs[ui.log]
-          .filter((e) =>
-            ui.logTag === "current"
-              ? e.current
-              : ui.logTag === "past"
-                ? !e.current
-                : ui.logTag === "tried"
-                  ? e.adds.length > 0 && !e.current
-                  : true,
-          )
-          .filter((e) => !(ui.hideMine && members.mine.has(e.id)))
-          .map((e) => e.id);
+        return [...new Set(logChanges.filter((c) => ui.logKind === "all" || c.kind === ui.logKind).map((c) => c.id))];
       case "decisions":
         return decided.map(([id]) => id);
       case "bench":
@@ -498,9 +503,9 @@ export function CubeReview({ onOpenChecklist }: { onOpenChecklist?: () => void }
     }
     // extrasVersion: hand-added cards join "All cards".
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [view, ui.member, ui.log, ui.logTag, ui.hideMine, decided, decisions, extrasVersion]);
+  }, [view, ui.member, logChanges, ui.logKind, decided, decisions, extrasVersion]);
 
-  const ids = useMemo(() => {
+  const cardIds = useMemo(() => {
     const keep = facetFilter(ui, q, decisions);
     const list = baseIds.filter((id) => hasCard(id) && keep(card(id)));
     const byName = (a: string, b: string) => card(a).name.localeCompare(card(b).name);
@@ -511,10 +516,7 @@ export function CubeReview({ onOpenChecklist }: { onOpenChecklist?: () => void }
     if (sort === "cmc") list.sort((a, b) => card(a).cmc - card(b).cmc || byName(a, b));
     else if (sort === "role" && ui.archetype) list.sort((a, b) => roleRank(a) - roleRank(b) || byName(a, b));
     else if (sort === "grade") list.sort((a, b) => gradeSortValue(card(b)) - gradeSortValue(card(a)) || byName(a, b));
-    else if (sort === "recent" && view === "changelog") {
-      const log = logById[ui.log];
-      list.sort((a, b) => lastChange(log.get(b)!).localeCompare(lastChange(log.get(a)!)) || byName(a, b));
-    } else list.sort(byName);
+    else list.sort(byName);
     // My decisions holds two different questions: cards in my cube (keep or
     // cut?) and new cards (add or not?). Group them so they're reviewed - and
     // stepped through in the popup - one question at a time.
@@ -522,21 +524,49 @@ export function CubeReview({ onOpenChecklist }: { onOpenChecklist?: () => void }
     return list;
   }, [baseIds, ui, q, decisions, sort, view, roleIn]);
 
-  const shownIds = useMemo(() => new Set(ids), [ids]);
+  // The changelog: the changes to those cards by date, each date's adds then cuts, each in the chosen card order.
+  const days = useMemo((): ChangeDay[] => {
+    if (view !== "changelog") return [];
+    const rank = new Map(cardIds.map((id, i) => [id, i]));
+    const shown = logChanges.filter((c) => rank.has(c.id) && (ui.logKind === "all" || c.kind === ui.logKind));
+    const byDate = new Map<string, CubeChange[]>();
+    for (const c of shown) byDate.set(c.date, [...(byDate.get(c.date) ?? []), c]);
+    return [...byDate].map(([date, changes]) => ({
+      date,
+      groups: CHANGE_GROUPS.map(({ kind, title }) => ({
+        kind,
+        title,
+        changes: changes.filter((c) => c.kind === kind).sort((a, b) => rank.get(a.id)! - rank.get(b.id)!),
+      })).filter((g) => g.changes.length > 0),
+    }));
+  }, [view, cardIds, logChanges, ui.logKind]);
+  const changeCount = days.reduce((n, d) => n + d.groups.reduce((m, g) => m + g.changes.length, 0), 0);
+
+  // What the list shows, in order: one entry per card, or per change in the changelog (folded dates left out).
+  const keys = useMemo(
+    () =>
+      view === "changelog"
+        ? days.filter((d) => !closedDates.has(d.date)).flatMap((d) => d.groups.flatMap((g) => g.changes.map(changeKey)))
+        : cardIds,
+    [view, days, closedDates, cardIds],
+  );
+  const ids = useMemo(() => (view === "changelog" ? keys.map((k) => k.split("|")[0]) : keys), [view, keys]);
+
+  const shownIds = useMemo(() => new Set(cardIds), [cardIds]);
 
   // What's still waiting for a decision, for the home page.
   const todo = useMemo(() => {
     const undecided = (id: string) => !normalizeStatus(id, decisions[id]?.status);
     const fresh = (log: LogKey) =>
-      data.changelogs[log].filter((e) => e.current && !members.mine.has(e.id) && undecided(e.id)).length;
+      changeList(data.changelogs[log]).filter((c) => c.kind === "add" && c.stands && hasCard(c.id) && !members.mine.has(c.id) && undecided(c.id)).length;
     return { lsv: fresh("lsv"), mtgo: fresh("mtgo"), arena: fresh("arena") };
   }, [decisions]);
 
   // Render a page at a time; any change to what's listed starts again at one page.
   const listKey = useMemo(
     () =>
-      JSON.stringify([view, ui.member, ui.log, ui.logTag, ui.hideMine, ui.colors, ui.types, ui.cmcs, ui.rarities, ui.statuses, q, sort]),
-    [view, ui.member, ui.log, ui.logTag, ui.hideMine, ui.colors, ui.types, ui.cmcs, ui.rarities, ui.statuses, q, sort],
+      JSON.stringify([view, ui.member, ui.log, ui.logKind, ui.logStands, ui.hideMine, ui.colors, ui.types, ui.cmcs, ui.rarities, ui.statuses, q, sort]),
+    [view, ui.member, ui.log, ui.logKind, ui.logStands, ui.hideMine, ui.colors, ui.types, ui.cmcs, ui.rarities, ui.statuses, q, sort],
   );
   const limit = paging.key === listKey ? paging.n : PAGE;
   const showAtLeast = useCallback((n: number) => setPaging({ key: listKey, n }), [listKey]);
@@ -552,15 +582,15 @@ export function CubeReview({ onOpenChecklist }: { onOpenChecklist?: () => void }
   }, [ids.length, limit, showAtLeast]);
 
   const open = useCallback(
-    (id: string) => {
-      const index = ids.indexOf(id);
+    (key: string) => {
+      const index = keys.indexOf(key);
       if (index === -1) return;
-      setSelId(id);
+      setSelKey(key);
       // Snapshot the list so tagging a card (which can drop it out of a
       // status filter) doesn't reshuffle what next/previous means.
-      setDetail({ ids: [...ids], index });
+      setDetail({ ids: [...ids], keys: [...keys], index });
     },
-    [ids, setDetail],
+    [ids, keys, setDetail],
   );
 
   // Laptop keyboard: arrows move the cursor, Enter opens, K/C/A/M tag.
@@ -570,7 +600,8 @@ export function CubeReview({ onOpenChecklist }: { onOpenChecklist?: () => void }
       const t = e.target as HTMLElement | null;
       if (t && (t.tagName === "INPUT" || t.tagName === "TEXTAREA" || t.tagName === "SELECT")) return;
       if (e.ctrlKey || e.metaKey || e.altKey || ids.length === 0) return;
-      const cur = selId ? ids.indexOf(selId) : -1;
+      const cur = selKey ? keys.indexOf(selKey) : -1;
+      const selId = ids[cur];
       const cols =
         layout === "grid" && gridRef.current
           ? getComputedStyle(gridRef.current).gridTemplateColumns.split(" ").length
@@ -580,9 +611,9 @@ export function CubeReview({ onOpenChecklist }: { onOpenChecklist?: () => void }
       else if (e.key === "ArrowLeft") next = cur - 1;
       else if (e.key === "ArrowDown") next = cur === -1 ? 0 : cur + cols;
       else if (e.key === "ArrowUp") next = cur - cols;
-      else if ((e.key === "Enter" || e.key === " ") && selId) {
+      else if ((e.key === "Enter" || e.key === " ") && selKey) {
         e.preventDefault();
-        open(selId);
+        open(selKey);
         return;
       } else if (KEY_POLARITY[e.key.toLowerCase()] && selId) {
         setStatus(selId, statusFor(selId, KEY_POLARITY[e.key.toLowerCase()]));
@@ -594,16 +625,16 @@ export function CubeReview({ onOpenChecklist }: { onOpenChecklist?: () => void }
       e.preventDefault();
       next = Math.max(0, Math.min(ids.length - 1, next));
       if (next >= limit) showAtLeast(next + PAGE);
-      setSelId(ids[next]);
+      setSelKey(keys[next]);
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
-  }, [detail, filtersOpen, view, ids, selId, layout, limit, open, setStatus, showAtLeast, st, decisions]);
+  }, [detail, filtersOpen, view, ids, keys, selKey, layout, limit, open, setStatus, showAtLeast, st, decisions]);
 
   useEffect(() => {
-    if (!selId) return;
-    document.querySelector(`[data-card="${selId}"]`)?.scrollIntoView({ block: "nearest" });
-  }, [selId]);
+    if (!selKey) return;
+    document.querySelector(`[data-card="${selKey}"]`)?.scrollIntoView({ block: "nearest" });
+  }, [selKey]);
 
   const toggle = <T,>(list: T[], v: T): T[] =>
     list.includes(v) ? list.filter((x) => x !== v) : [...list, v];
@@ -631,7 +662,7 @@ export function CubeReview({ onOpenChecklist }: { onOpenChecklist?: () => void }
       onAutoAdvance={(v) => patch({ autoAdvance: v })}
       onIndex={(index) => {
         setDetail((d) => (d ? { ...d, index } : d));
-        setSelId(detail.ids[index]);
+        setSelKey((detail.keys ?? detail.ids)[index]);
       }}
       onStatus={setStatus}
       onNote={st.setNote}
@@ -674,7 +705,7 @@ export function CubeReview({ onOpenChecklist }: { onOpenChecklist?: () => void }
               sub={`Added since ${since}, not in your cube`}
               count={todo.lsv}
               onClick={() =>
-                goView("changelog", { log: "lsv", logTag: "current", hideMine: true, statuses: ["none"] }, `New in ${data.cubes.lsv.label}`)
+                goView("changelog", { log: "lsv", logKind: "add", logStands: true, hideMine: true, statuses: ["none"] }, `New in ${data.cubes.lsv.label}`)
               }
             />
             <HomeRow
@@ -683,7 +714,7 @@ export function CubeReview({ onOpenChecklist }: { onOpenChecklist?: () => void }
               sub={`Added since ${since}, not in your cube`}
               count={todo.mtgo}
               onClick={() =>
-                goView("changelog", { log: "mtgo", logTag: "current", hideMine: true, statuses: ["none"] }, `New in ${data.cubes.mtgo.label}`)
+                goView("changelog", { log: "mtgo", logKind: "add", logStands: true, hideMine: true, statuses: ["none"] }, `New in ${data.cubes.mtgo.label}`)
               }
             />
             <HomeRow
@@ -692,7 +723,7 @@ export function CubeReview({ onOpenChecklist }: { onOpenChecklist?: () => void }
               sub={`Added since ${since}, not in your cube`}
               count={todo.arena}
               onClick={() =>
-                goView("changelog", { log: "arena", logTag: "current", hideMine: true, statuses: ["none"] }, `New in ${data.cubes.arena.label}`)
+                goView("changelog", { log: "arena", logKind: "add", logStands: true, hideMine: true, statuses: ["none"] }, `New in ${data.cubes.arena.label}`)
               }
             />
           </HomeGroup>
@@ -707,8 +738,8 @@ export function CubeReview({ onOpenChecklist }: { onOpenChecklist?: () => void }
             <HomeRow
               icon="history"
               label="Changelogs"
-              sub={`Every change since ${since}`}
-              onClick={() => goView("changelog", { logTag: "all", hideMine: false })}
+              sub={`Adds and cuts by date since ${since}`}
+              onClick={() => goView("changelog", { logKind: "all", logStands: false, hideMine: false })}
             />
             <HomeRow icon="cards" label="All cards" onClick={() => goView("all")} />
             <HomeRow icon="list" label="Your decisions" count={decided.length} onClick={() => goView("decisions")} />
@@ -831,27 +862,34 @@ export function CubeReview({ onOpenChecklist }: { onOpenChecklist?: () => void }
           )}
 
           {view === "changelog" && (
-            <div className="flex flex-wrap items-center gap-2 rounded-lg border border-(--color-border) bg-(--color-bg-elev) p-3">
+            <div className="flex flex-wrap items-center gap-x-4 gap-y-2 rounded-lg border border-(--color-border) bg-(--color-bg-elev) p-3">
               <Segmented
                 value={ui.log}
                 options={[
-                  ["lsv", `LSV · ${data.changelogs.lsv.length}`],
-                  ["mtgo", `MTGO · ${data.changelogs.mtgo.length}`],
-                  ["arena", `Arena · ${data.changelogs.arena.length}`],
+                  ["lsv", "LSV"],
+                  ["mtgo", "MTGO"],
+                  ["arena", "Arena"],
                 ]}
                 onChange={(v) => patch({ log: v })}
               />
               <Segmented
-                value={ui.logTag}
+                value={ui.logKind}
                 options={[
                   ["all", `All · ${logCounts.all}`],
-                  ["current", `Current · ${logCounts.current}`],
-                  ["past", `Past · ${logCounts.past}`],
-                  ["tried", `Tried and cut · ${logCounts.tried}`],
+                  ["add", `Added · ${logCounts.add}`],
+                  ["cut", `Cut · ${logCounts.cut}`],
                 ]}
-                onChange={(v) => patch({ logTag: v })}
+                onChange={(v) => patch({ logKind: v })}
               />
-              <label className="flex items-center gap-2 text-sm text-(--color-text-dim)">
+              <label className="flex min-h-12 items-center gap-2 text-sm text-(--color-text-dim)">
+                <input
+                  type="checkbox"
+                  checked={ui.logStands}
+                  onChange={(e) => patch({ logStands: e.target.checked })}
+                />
+                Hide changes reversed later
+              </label>
+              <label className="flex min-h-12 items-center gap-2 text-sm text-(--color-text-dim)">
                 <input
                   type="checkbox"
                   checked={ui.hideMine}
@@ -936,7 +974,7 @@ export function CubeReview({ onOpenChecklist }: { onOpenChecklist?: () => void }
                   onClick={() => setFiltersOpen(false)}
                   className="w-full rounded-lg bg-(--color-accent) py-2.5 text-sm font-semibold text-black hover:bg-(--color-accent-bright)"
                 >
-                  Show {ids.length} card{ids.length === 1 ? "" : "s"}
+                  Show {view === "changelog" ? plural(changeCount, "change") : plural(ids.length, "card")}
                 </button>
               }
             >
@@ -1019,8 +1057,19 @@ export function CubeReview({ onOpenChecklist }: { onOpenChecklist?: () => void }
           {/* Result bar */}
           <div className="flex flex-wrap items-center gap-2 text-sm">
             <span className="text-(--color-text)">
-              {ids.length} card{ids.length === 1 ? "" : "s"}
+              {view === "changelog"
+                ? `${plural(changeCount, "change")} on ${plural(days.length, "date")}`
+                : plural(ids.length, "card")}
             </span>
+            {view === "changelog" && days.length > 1 && (
+              <button
+                type="button"
+                onClick={() => setClosedDates(days.some((d) => !closedDates.has(d.date)) ? new Set(days.map((d) => d.date)) : new Set())}
+                className="min-h-12 px-1 text-sm text-(--color-accent) hover:underline"
+              >
+                {days.some((d) => !closedDates.has(d.date)) ? "Fold all dates" : "Open all dates"}
+              </button>
+            )}
             {activeFilters > 0 && (
               <button type="button" onClick={clearFilters} className="text-xs text-(--color-accent) hover:underline">
                 Clear filters
@@ -1039,7 +1088,6 @@ export function CubeReview({ onOpenChecklist }: { onOpenChecklist?: () => void }
                 <option value="name">Name</option>
                 <option value="cmc">Mana value</option>
                 {ui.archetype && <option value="role">Role (payoff, enabler, fits)</option>}
-                {view === "changelog" && <option value="recent">Newest change</option>}
               </select>
               <Segmented
                 value={layout}
@@ -1052,7 +1100,54 @@ export function CubeReview({ onOpenChecklist }: { onOpenChecklist?: () => void }
             </span>
           </div>
 
-          {ids.length === 0 ? (
+          {view === "changelog" && days.length > 0 ? (
+            changeDaysShown(days, closedDates, limit).map((day) => (
+              <ChangeDaySection
+                key={day.date}
+                day={day}
+                open={!closedDates.has(day.date)}
+                onToggle={() =>
+                  setClosedDates((cur) => {
+                    const next = new Set(cur);
+                    if (!next.delete(day.date)) next.add(day.date);
+                    return next;
+                  })
+                }
+                twoColumns={layout === "list"}
+                renderGroup={(changes) =>
+                  layout === "grid" ? (
+                    <div className="grid grid-cols-3 gap-2 sm:grid-cols-4 md:grid-cols-5 lg:grid-cols-6 xl:grid-cols-7">
+                      {changes.map((ch) => (
+                        <Tile
+                          key={changeKey(ch)}
+                          c={card(ch.id)}
+                          src={imageUrl(card(ch.id), "small")}
+                          role={roleIn(ch.id)}
+                          hasNote={!!decisions[ch.id]?.note}
+                          selected={selKey === changeKey(ch)}
+                          onOpen={open}
+                          change={ch}
+                        />
+                      ))}
+                    </div>
+                  ) : (
+                    <div className="divide-y divide-(--color-border) rounded-lg border border-(--color-border)">
+                      {changes.map((ch) => (
+                        <ChangeRow
+                          key={changeKey(ch)}
+                          c={card(ch.id)}
+                          change={ch}
+                          role={roleIn(ch.id)}
+                          selected={selKey === changeKey(ch)}
+                          onOpen={open}
+                        />
+                      ))}
+                    </div>
+                  )
+                }
+              />
+            ))
+          ) : ids.length === 0 ? (
             <p className="rounded-lg border border-dashed border-(--color-border) p-8 text-center text-sm text-(--color-text-dim)">
               {activeFilters || q ? "No cards match. Loosen a filter or the search." : "Nothing here — all done."}
             </p>
@@ -1079,7 +1174,7 @@ export function CubeReview({ onOpenChecklist }: { onOpenChecklist?: () => void }
                         base={!!decisions[id]?.base}
                         role={roleIn(id)}
                         hasNote={!!decisions[id]?.note}
-                        selected={selId === id}
+                        selected={selKey === id}
                         onOpen={open}
                       />
                     ))}
@@ -1090,11 +1185,10 @@ export function CubeReview({ onOpenChecklist }: { onOpenChecklist?: () => void }
                       <Row
                         key={id}
                         c={card(id)}
-                        log={view === "changelog" ? ui.log : null}
                         status={normalizeStatus(id, decisions[id]?.status)}
                         base={!!decisions[id]?.base}
                         role={roleIn(id)}
-                        selected={selId === id}
+                        selected={selKey === id}
                         onOpen={open}
                       />
                     ))}
@@ -1297,7 +1391,6 @@ export function LookUp() {
                   <Row
                     key={id}
                     c={card(id)}
-                    log={null}
                     status={normalizeStatus(id, decisions[id]?.status)}
                     base={!!decisions[id]?.base}
                     selected={false}
@@ -1490,6 +1583,128 @@ function sectionsFor(view: View, ids: string[], limit: number) {
   ].filter((sec) => sec.total > 0);
 }
 
+// ---------------------------------------------------------------- changelog by date
+
+/** One date in a cube's changelog: what was added, what was cut. */
+interface ChangeDay {
+  date: string;
+  groups: { kind: ChangeKind; title: string; changes: CubeChange[] }[];
+}
+
+const CHANGE_GROUPS: { kind: ChangeKind; title: string }[] = [
+  { kind: "add", title: "Added" },
+  { kind: "cut", title: "Cut" },
+  { kind: "undone", title: "Changed and changed back" },
+];
+const CHANGE_SIGN: Record<ChangeKind, string> = { add: "+", cut: "−", undone: "±" };
+const CHANGE_TONE: Record<ChangeKind, string> = { add: "text-emerald-300", cut: "text-red-300", undone: "text-(--color-text-dim)" };
+
+const changeKey = (c: CubeChange) => `${c.id}|${c.date}|${c.kind}`;
+const plural = (n: number, word: string) => `${n} ${word}${n === 1 ? "" : "s"}`;
+
+/** The dates to render while only `limit` changes are on screen; folded dates cost nothing. */
+function changeDaysShown(days: ChangeDay[], closed: ReadonlySet<string>, limit: number): ChangeDay[] {
+  const out: ChangeDay[] = [];
+  let left = limit;
+  for (const d of days) {
+    if (left <= 0) break;
+    out.push(d);
+    if (!closed.has(d.date)) left -= d.groups.reduce((n, g) => n + g.changes.length, 0);
+  }
+  return out;
+}
+
+/** A date's heading (tap to fold) over its Added and Cut lists: side by side on a wide screen, stacked on a phone. */
+function ChangeDaySection({
+  day,
+  open,
+  onToggle,
+  twoColumns,
+  renderGroup,
+}: {
+  day: ChangeDay;
+  open: boolean;
+  onToggle: () => void;
+  twoColumns: boolean;
+  renderGroup: (changes: CubeChange[]) => React.ReactNode;
+}) {
+  return (
+    <section>
+      {/* Stays under the app header while its cards scroll by, so the date is always in view. */}
+      <h3 className="sticky top-[calc(3.5rem+env(safe-area-inset-top))] z-20 -mx-1 bg-(--color-bg) px-1">
+        <button
+          type="button"
+          onClick={onToggle}
+          aria-expanded={open}
+          className="flex min-h-12 w-full items-center gap-3 border-b border-(--color-border) text-left"
+        >
+          <span className="min-w-0 flex-1 truncate text-base font-semibold text-(--color-text)">{longDate(day.date)}</span>
+          {day.groups.map((g) => (
+            <span key={g.kind} className={"shrink-0 text-sm font-semibold tabular-nums " + CHANGE_TONE[g.kind]} title={`${g.title}: ${g.changes.length}`}>
+              {CHANGE_SIGN[g.kind]}
+              {g.changes.length}
+            </span>
+          ))}
+          <Icon name="chevron" className={"h-4 w-4 shrink-0 text-(--color-text-dim) transition-transform " + (open ? "rotate-90" : "")} />
+        </button>
+      </h3>
+      {open && (
+        <div className={"grid grid-cols-[minmax(0,1fr)] gap-4 pt-3 " + (twoColumns && day.groups.length > 1 ? "lg:grid-cols-[repeat(2,minmax(0,1fr))] lg:items-start" : "")}>
+          {day.groups.map((g) => (
+            <div key={g.kind} className="min-w-0 space-y-2">
+              <h4 className={"text-sm font-semibold " + CHANGE_TONE[g.kind]}>
+                {g.title} <span className="font-normal tabular-nums">{g.changes.length}</span>
+              </h4>
+              {renderGroup(g.changes)}
+            </div>
+          ))}
+        </div>
+      )}
+    </section>
+  );
+}
+
+/** One change in the list layout. No Keep / Cut / Add pills: next to the cube's own adds and cuts they read as
+ * its decision (Ari 2026-11-23); the cube tags under the name say whether the card is in mine. */
+const ChangeRow = memo(function ChangeRow({
+  c,
+  change,
+  role,
+  selected,
+  onOpen,
+}: {
+  c: ReviewCard;
+  change: CubeChange;
+  role?: Role;
+  selected: boolean;
+  onOpen: (key: string) => void;
+}) {
+  const key = changeKey(change);
+  return (
+    <button
+      type="button"
+      data-card={key}
+      onClick={() => onOpen(key)}
+      className={"flex w-full items-start gap-2 px-3 py-2.5 text-left text-sm " + (selected ? "bg-(--color-accent)/10" : "hover:bg-white/5")}
+    >
+      <span className={"w-3 shrink-0 text-center font-semibold " + CHANGE_TONE[change.kind]}>{CHANGE_SIGN[change.kind]}</span>
+      <span className="min-w-0 flex-1 space-y-1">
+        <span className="flex min-w-0 items-center gap-2">
+          <span className="truncate text-(--color-text)">{c.name}</span>
+          <span className="hidden shrink-0 sm:inline-flex">
+            <ManaCost cost={c.cost} size={13} />
+          </span>
+        </span>
+        <span className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1">
+          <MemberDots id={c.id} />
+          {change.note && <span className="text-xs text-(--color-text-dim)">{change.note}</span>}
+        </span>
+      </span>
+      {role && <RolePill role={role} />}
+    </button>
+  );
+});
+
 function Segmented<T extends string>({
   value,
   options,
@@ -1634,6 +1849,7 @@ const Tile = memo(function Tile({
   hasNote,
   selected,
   onOpen,
+  change,
 }: {
   c: ReviewCard;
   src: string | null;
@@ -1642,14 +1858,17 @@ const Tile = memo(function Tile({
   role?: Role;
   hasNote: boolean;
   selected: boolean;
-  onOpen: (id: string) => void;
+  onOpen: (key: string) => void;
+  /** In the changelog: which change this tile is for (no Keep / Cut / Add pill there, see ChangeRow). */
+  change?: CubeChange;
 }) {
   const grade = setGrade(c);
+  const key = change ? changeKey(change) : c.id;
   return (
     <button
       type="button"
-      data-card={c.id}
-      onClick={() => onOpen(c.id)}
+      data-card={key}
+      onClick={() => onOpen(key)}
       className={
         "group relative flex flex-col rounded-lg border bg-(--color-bg-elev) p-1 text-left " +
         (selected ? "border-(--color-accent) ring-2 ring-(--color-accent)" : "border-(--color-border) hover:border-(--color-text-dim)")
@@ -1689,15 +1908,21 @@ const Tile = memo(function Tile({
           {hasNote && <span title="Has a note">✎ </span>}
           {frontName(c)}
         </span>
-        <MemberDots id={c.id} />
+        {!change && <MemberDots id={c.id} />}
       </div>
+      {/* Changelog tiles: the tags get their own line, so the name stays readable. */}
+      {change && (
+        <div className="mt-0.5 space-y-0.5 px-0.5">
+          <MemberDots id={c.id} />
+          {change.note && <span className="block text-[10px] leading-tight text-(--color-text-dim)">{change.note}</span>}
+        </div>
+      )}
     </button>
   );
 });
 
 const Row = memo(function Row({
   c,
-  log,
   status,
   base,
   role,
@@ -1705,14 +1930,12 @@ const Row = memo(function Row({
   onOpen,
 }: {
   c: ReviewCard;
-  log: LogKey | null;
   status?: Status;
   base?: boolean;
   role?: Role;
   selected: boolean;
   onOpen: (id: string) => void;
 }) {
-  const entry = log ? logById[log].get(c.id) : undefined;
   return (
     <button
       type="button"
@@ -1730,26 +1953,12 @@ const Row = memo(function Row({
         </span>
       </span>
       <span className="flex items-center justify-end gap-1.5">
-        {entry && (
-          <span
-            className={
-              "rounded px-1.5 py-0.5 text-[10px] font-semibold " +
-              (entry.current ? "bg-emerald-500/20 text-emerald-200" : "border border-(--color-border) text-(--color-text-dim)")
-            }
-          >
-            {entry.current ? "Current" : "Past"}
-          </span>
-        )}
         {role && <RolePill role={role} />}
         {base && <BasePill />}
         <StatusPill status={status} />
       </span>
       <span className="col-span-2 truncate text-xs text-(--color-text-dim) sm:col-span-1">
-        {entry
-          ? historyEvents(entry)
-              .map((h) => `${h.kind === "add" ? "+" : "cut"} ${shortDate(h.date)}`)
-              .join(" · ")
-          : c.type}
+        {c.type}
       </span>
       <span className="col-span-2 sm:col-span-1">
         <MemberDots id={c.id} />

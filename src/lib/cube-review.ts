@@ -11,10 +11,11 @@
 import raw from "../data/cube-review.json";
 import { LOCAL_CHANGE_EVENT } from "./user-sync";
 import { SCRYFALL, type ScryPrinting } from "./scryfall";
+import { shortDate } from "./short-date";
 
 // Moved out so screens that only look cards up don't load the cube data with them.
 export { fromScryfall, scryfallCard, scryfallSuggest } from "./scryfall";
-export { shortDate } from "./short-date";
+export { longDate, shortDate } from "./short-date";
 
 /** Tell the sync engine (lib/user-sync.ts) that something changed on this device. */
 const announceLocalChange = () => window.dispatchEvent(new Event(LOCAL_CHANGE_EVENT));
@@ -438,10 +439,52 @@ export function historyEvents(e: ChangelogEntry): { kind: "add" | "cut"; date: s
   ].sort((a, b) => a.date.localeCompare(b.date) || (a.kind === "add" ? -1 : 1));
 }
 
-/** Most recent change date, for "newest first" ordering. */
-export function lastChange(e: ChangelogEntry): string {
-  const all = [...e.adds, ...e.removes];
-  return all.length ? all.reduce((a, b) => (a > b ? a : b)) : "";
+/** What a cube did with a card on one date. "undone": changed and changed back the same day, so no net change. */
+export type ChangeKind = "add" | "cut" | "undone";
+export interface CubeChange {
+  id: string;
+  date: string;
+  kind: ChangeKind;
+  /** Still true today: an add that's still in, or a cut that's still out. */
+  stands: boolean;
+  /** What else happened to the card there ("cut later, Nov 4"), or "". */
+  note: string;
+}
+
+/** One card's changes in a cube, oldest first. */
+export function cardChanges(e: ChangelogEntry): CubeChange[] {
+  // The data has dates only, so an add and a cut on the same date can't be put in order; together they're no change.
+  const bothOn = new Set(e.adds.filter((d) => e.removes.includes(d)));
+  const net = historyEvents(e).filter((h) => !bothOn.has(h.date));
+  const out: CubeChange[] = net.map(({ kind, date }, i) => {
+    const prev = net[i - 1];
+    const next = net[i + 1];
+    const stands = !next && (kind === "add") === e.current;
+    const notes: string[] = [];
+    if (prev && prev.kind !== kind) notes.push(kind === "add" ? `back after a cut on ${shortDate(prev.date)}` : `was added ${shortDate(prev.date)}`);
+    if (next && next.kind !== kind) notes.push(kind === "add" ? `cut later, ${shortDate(next.date)}` : `put back ${shortDate(next.date)}`);
+    else if (!next && !stands) notes.push(kind === "add" ? "not in it now" : "in it now");
+    return { id: e.id, date, kind, stands, note: notes.join(" · ") };
+  });
+  for (const date of bothOn) {
+    // Where the card was left that day: the next change says (a cut means it was in), else where it is now.
+    const next = net.find((h) => h.date > date);
+    const leftIn = next ? next.kind === "cut" : e.current;
+    out.push({
+      id: e.id,
+      date,
+      kind: "undone",
+      stands: false,
+      note: leftIn ? "cut and put back the same day" : "added and cut the same day",
+    });
+  }
+  return out.sort((a, b) => a.date.localeCompare(b.date));
+}
+
+/** Every change in a cube's changelog, newest date first; on a date, adds, then cuts, then changes undone that day. */
+export function changeList(log: ChangelogEntry[]): CubeChange[] {
+  const order: Record<ChangeKind, number> = { add: 0, cut: 1, undone: 2 };
+  return log.flatMap(cardChanges).sort((a, b) => b.date.localeCompare(a.date) || order[a.kind] - order[b.kind]);
 }
 
 // ---------------------------------------------------------------- decisions

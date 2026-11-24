@@ -26,6 +26,58 @@ function outsideMine(n: number): string[] {
   return cr.data.cubes.lsv.cards.filter((id) => !cr.members.mine.has(id) && cr.data.cards[id]).slice(0, n);
 }
 
+describe("changelog by date", () => {
+  const entry = (adds: string[], removes: string[], current: boolean, id = "x") => ({ id, adds, removes, current });
+
+  it("an add that's still in stands, with nothing to add", () => {
+    expect(cr.cardChanges(entry(["2026-09-07"], [], true))).toEqual([{ id: "x", date: "2026-09-07", kind: "add", stands: true, note: "" }]);
+  });
+
+  it("an add cut later shows on both dates, and only the cut stands", () => {
+    const [add, cut] = cr.cardChanges(entry(["2026-10-11"], ["2026-11-04"], false));
+    expect([add.kind, add.date, add.stands]).toEqual(["add", "2026-10-11", false]);
+    expect(add.note).toBe(`cut later, ${cr.shortDate("2026-11-04")}`);
+    expect([cut.kind, cut.date, cut.stands]).toEqual(["cut", "2026-11-04", true]);
+    expect(cut.note).toBe(`was added ${cr.shortDate("2026-10-11")}`);
+  });
+
+  it("a cut put back later doesn't stand", () => {
+    const [cut, add] = cr.cardChanges(entry(["2026-09-07"], ["2026-06-11"], true));
+    expect(cut).toMatchObject({ kind: "cut", stands: false, note: `put back ${cr.shortDate("2026-09-07")}` });
+    expect(add).toMatchObject({ kind: "add", stands: true, note: `back after a cut on ${cr.shortDate("2026-06-11")}` });
+  });
+
+  it("an add and a cut on one date are no change that day, and don't hide that an older add stands", () => {
+    const changes = cr.cardChanges(entry(["2026-06-25", "2026-09-07"], ["2026-09-07"], true));
+    expect(changes).toMatchObject([
+      { date: "2026-06-25", kind: "add", stands: true },
+      { date: "2026-09-07", kind: "undone", note: "cut and put back the same day" },
+    ]);
+    expect(cr.cardChanges(entry(["2026-09-07"], ["2026-09-07"], false))).toMatchObject([{ kind: "undone", note: "added and cut the same day" }]);
+    // Cut on a later date, so it was in at the end of the day.
+    expect(cr.cardChanges(entry(["2026-08-24"], ["2026-08-24", "2026-09-07"], false))[0]).toMatchObject({ kind: "undone", note: "cut and put back the same day" });
+  });
+
+  it("says so when where the card is now doesn't match its last change", () => {
+    expect(cr.cardChanges(entry([], ["2026-10-13"], true))[0]).toMatchObject({ kind: "cut", stands: false, note: "in it now" });
+  });
+
+  it("lists newest date first, adds before cuts", () => {
+    const list = cr.changeList([
+      entry([], ["2026-11-02"], false, "a"),
+      entry(["2026-11-02"], [], true, "b"),
+      entry(["2026-01-26"], [], true, "c"),
+    ]);
+    expect(list.map((c) => c.id)).toEqual(["b", "a", "c"]);
+  });
+
+  it("at most one change per card stands, in the real changelogs", () => {
+    for (const log of Object.values(cr.data.changelogs)) {
+      for (const e of log) expect(cr.cardChanges(e).filter((c) => c.stands).length).toBeLessThanOrEqual(1);
+    }
+  });
+});
+
 describe("mergeDecisions (live sync merge)", () => {
   it("takes the newer edit per card and leaves the rest alone", () => {
     const current = { a: { status: "keep" as const, t: 100 }, b: { status: "cut" as const, t: 300 } };
@@ -303,7 +355,7 @@ describe("card facets and changelog helpers", () => {
     expect(cr.balanceRow({ ...base, type: "Sorcery // Land", ci: ["R"], faces: [{ name: "A", type: "Sorcery" }, { name: "B", type: "Land" }] })).toBe("R");
   });
 
-  it("orders history events chronologically (an add before a cut on the same day) and finds the latest change", () => {
+  it("orders history events chronologically (an add before a cut on the same day)", () => {
     const e = { id: "x", adds: ["2025-03-01", "2026-01-10"], removes: ["2025-09-01", "2026-01-10"], current: true };
     expect(cr.historyEvents(e)).toEqual([
       { kind: "add", date: "2025-03-01" },
@@ -311,7 +363,5 @@ describe("card facets and changelog helpers", () => {
       { kind: "add", date: "2026-01-10" },
       { kind: "cut", date: "2026-01-10" },
     ]);
-    expect(cr.lastChange(e)).toBe("2026-01-10");
-    expect(cr.lastChange({ id: "y", adds: [], removes: [], current: false })).toBe("");
   });
 });
