@@ -1,3 +1,4 @@
+import { useLayoutEffect, useRef } from "react";
 import type { Section } from "../lib/routes";
 import { Footer } from "./Footer";
 import { Icon, type IconName } from "./Icon";
@@ -41,6 +42,22 @@ export function AppShell({
 }) {
   const showNav = nav.length > 1;
 
+  // The header grows with the update banner and notices: anything that sticks under it uses its real height.
+  const headerRef = useRef<HTMLElement>(null);
+  useLayoutEffect(() => {
+    const el = headerRef.current;
+    if (!el) return;
+    const root = document.documentElement;
+    const measure = () => root.style.setProperty("--app-header-h", `${Math.floor(el.getBoundingClientRect().height)}px`);
+    measure();
+    const ro = new ResizeObserver(measure);
+    ro.observe(el);
+    return () => {
+      ro.disconnect();
+      root.style.removeProperty("--app-header-h");
+    };
+  }, []);
+
   return (
     <div className="min-h-screen md:flex print:block print:min-h-0">
       {showNav && (
@@ -72,7 +89,7 @@ export function AppShell({
 
       <div className={"flex min-w-0 flex-1 flex-col " + (showNav ? "pb-16 md:pb-0" : "") + " print:pb-0"}>
         {/* Clear of the camera cutout when the installed app runs full screen. */}
-        <header className="sticky top-0 z-30 border-b border-(--color-border) bg-(--color-bg)/95 pt-[env(safe-area-inset-top)] backdrop-blur print:hidden">
+        <header ref={headerRef} className="sticky top-0 z-30 border-b border-(--color-border) bg-(--color-bg)/95 pt-[env(safe-area-inset-top)] backdrop-blur print:hidden">
           <div className="mx-auto flex h-14 w-full max-w-7xl items-center gap-3 px-4 sm:px-6">
             <h1 className="min-w-0 flex-1 truncate text-lg font-semibold text-(--color-text)">{title}</h1>
             {right}

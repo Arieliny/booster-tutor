@@ -1631,7 +1631,7 @@ function ChangeDaySection({
   return (
     <section>
       {/* Stays under the app header while its cards scroll by, so the date is always in view. */}
-      <h3 className="sticky top-[calc(3.5rem+env(safe-area-inset-top))] z-20 -mx-1 bg-(--color-bg) px-1">
+      <h3 className="sticky top-(--app-header-h,3.5rem) z-20 -mx-1 bg-(--color-bg) px-1">
         <button
           type="button"
           onClick={onToggle}
@@ -1649,10 +1649,16 @@ function ChangeDaySection({
         </button>
       </h3>
       {open && (
-        <div className={"grid grid-cols-[minmax(0,1fr)] gap-4 pt-3 " + (twoColumns && day.groups.length > 1 ? "lg:grid-cols-[repeat(2,minmax(0,1fr))] lg:items-start" : "")}>
+        <div className={"grid grid-cols-[minmax(0,1fr)] gap-4 pt-1 " + (twoColumns && day.groups.length > 1 ? "lg:grid-cols-[repeat(2,minmax(0,1fr))] lg:items-start" : "")}>
           {day.groups.map((g) => (
             <div key={g.kind} className="min-w-0 space-y-2">
-              <h4 className={"text-sm font-semibold " + CHANGE_TONE[g.kind]}>
+              {/* Stays just under the date (the date is 3rem tall), so it's clear whether the cards on screen were added or cut. */}
+              <h4
+                className={
+                  "sticky top-[calc(var(--app-header-h,3.5rem)+3rem)] z-10 -mx-1 border-b border-(--color-border) bg-(--color-bg) px-1 py-2 text-sm font-semibold " +
+                  CHANGE_TONE[g.kind]
+                }
+              >
                 {g.title} <span className="font-normal tabular-nums">{g.changes.length}</span>
               </h4>
               {renderGroup(g.changes)}
