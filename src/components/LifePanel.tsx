@@ -120,6 +120,13 @@ interface Props {
    * its total sits exactly where the other seats' do (Ari, 2026-11-03).
    */
   topEdge?: boolean;
+  /**
+   * The middle button sits at the middle of this seat's top edge (from the player's side), so the
+   * contents start below it: the crown and door above the total ran into it (Ari, 2026-11-29).
+   */
+  buttonOnTop?: boolean;
+  /** The open tools cover this card, so its dungeons door is beside the X in the tools instead. */
+  doorInTray?: boolean;
   /** The other seats, for commander damage (`partners`: that seat has two commanders). */
   others: { index: number; name: string; color: ColorKey; partners?: boolean; out?: boolean }[];
   markers: Partial<Record<MarkerKey, number>>;
@@ -133,7 +140,7 @@ interface Props {
    * elsewhere, then "first" for the pick and "out" for everyone else.
    */
   highlight: "first" | "spin" | "waiting" | "out" | null;
-  /** The middle tray is open: show this seat's door to the dungeon tracker. */
+  /** The tools are open (the table greys out): show this seat's door to the dungeon tracker, lit above the grey. */
   trayOpen: boolean;
   /** Which trackers this device offers (Settings on the home screen). One already in play on this card still shows. */
   show: Record<TrackerKey, boolean>;
@@ -211,6 +218,33 @@ export function LifePanel(props: Props) {
       <div className="h-full" style={edgePad}>
         <Turned turn={turn}>{(w, h) => <Face {...props} w={w} h={h} key={name} />}</Turned>
       </div>
+      {/* With the tools open the table greys out (LifeCounter, z-25), but each seat's door to the dungeon
+          tracker stays lit above it, facing its player, in a corner clear of the tools (see doorCorner).
+          It sits out here rather than in the face: the turned face can't rise above the grey. */}
+      {props.trayOpen && !props.picking && !props.doorInTray && (props.show.dungeons || player.dungeon || player.completed) && (
+        <div className="pointer-events-none absolute inset-0 z-[26]">
+          <div className="h-full" style={edgePad}>
+            <Turned turn={turn}>
+              {() => (
+                <button
+                  type="button"
+                  onClick={props.onDungeon}
+                  aria-label={`${name}: dungeons and the initiative`}
+                  className={
+                    "pointer-events-auto absolute flex flex-col items-center rounded-2xl px-3 py-2 shadow-[0_0_0_2px_currentColor] " +
+                    (props.doorCorner === "tr" ? "top-1.5 right-1.5" : props.doorCorner === "bl" ? "bottom-1.5 left-1.5" : "top-1.5 left-1.5")
+                  }
+                  // The seat's own colour, so it's plain whose door it is on the greyed table.
+                  style={{ background: colorHex(player.color), color: colorInk(player.color) }}
+                >
+                  <Icon name="door" className="h-7 w-7" />
+                  <span className="text-xs font-semibold">Dungeons</span>
+                </button>
+              )}
+            </Turned>
+          </div>
+        </div>
+      )}
       {highlight === "first" && <span className="sr-only">{name} goes first</span>}
       {/* Picking a player (who becomes the monarch): the frame and the tap target are the whole card,
           including the strip behind the camera; the label turns to face the player like everything else. */}
@@ -230,7 +264,7 @@ export function LifePanel(props: Props) {
 }
 
 function Face(props: Props & { w: number; h: number }) {
-  const { name, player, w, h, highlight, markers, index, others, picking, trayOpen, doorCorner } = props;
+  const { name, player, w, highlight, markers, index, others, trayOpen, doorCorner } = props;
   const [delta, setDelta] = useState(0);
   const [mode, setMode] = useState<"play" | "menu">("play");
   const timer = useRef<number | undefined>(undefined);
@@ -268,9 +302,9 @@ function Face(props: Props & { w: number; h: number }) {
   const under = counterRows * 38 + (cmdrOn ? 32 + 28 : 0);
   // Two digits get half the seat's width; three (or a minus sign) shrink so they stay clear of - and +.
   const chars = String(player.life).length;
-  const fit = (above: number, below: number, widest: number, slack = 50) =>
-    Math.max(40, Math.min(300, (h - above - below - slack) * 0.9, widest));
-  const tall = Math.max(28, Math.min(64, h * 0.13));
+  const fitIn = (hh: number, above: number, below: number, widest: number, slack = 50) =>
+    Math.max(40, Math.min(300, (hh - above - below - slack) * 0.9, widest));
+  const tallIn = (hh: number) => Math.max(28, Math.min(64, hh * 0.13));
   // On a crowded card the crown and door shrink to badges either side of the total (the door shows the
   // room, so the room chip goes), rather than squeezing the total under big markers. The change in life
   // shows in place of the − or + there instead of keeping a row free under the total.
@@ -281,8 +315,21 @@ function Face(props: Props & { w: number; h: number }) {
   const markerLabels = [monarch && "Monarch", ring > 0 && `Ring · ${ring}`, initiative && "Initiative", blessing && "City's blessing", story && "Enduring story"].filter(
     (l): l is string => !!l,
   );
-  const markersWide = markerLabels.reduce((a, l) => a + Math.max(tall, l.length * 7.5) + 24, 0) + 20 * (markerLabels.length - 1);
-  const compact = marked && (fit(tall, under + (emblems ? 34 : player.dungeon || otherChips ? 26 : 0), roomy) < 90 || markersWide > w - 16);
+  const compactIn = (hh: number) => {
+    const t = tallIn(hh);
+    const wide = markerLabels.reduce((a, l) => a + Math.max(t, l.length * 7.5) + 24, 0) + 20 * (markerLabels.length - 1);
+    return marked && (fitIn(hh, t, under + (emblems ? 34 : player.dungeon || otherChips ? 26 : 0), roomy) < 90 || wide > w - 16);
+  };
+  // The middle button's reach into this card (it's 60px across, on the edge) and a gap: the contents
+  // start below it (Ari 2026-11-29: the initiative door ran into it). Upright cards (2 players, the far
+  // seat with 3) always, so the total doesn't jump when someone takes the crown; the short sideways ones
+  // of 5-6 players only while big markers sit above the total (it shrinks for them anyway), not for
+  // the small badges beside it.
+  const clear = props.buttonOnTop && (props.turn % 180 === 0 || (marked && !compactIn(props.h))) ? BUTTON_CLEAR : 0;
+  const h = props.h - clear;
+  const fit = (above: number, below: number, widest: number, slack = 50) => fitIn(h, above, below, widest, slack);
+  const tall = tallIn(h);
+  const compact = compactIn(h);
   const roomChip = !!player.dungeon && !(compact && initiative);
   // The emblem chips are a little taller than the others.
   const below = under + (emblems ? 34 : roomChip || otherChips ? 26 : 0);
@@ -344,7 +391,7 @@ function Face(props: Props & { w: number; h: number }) {
       {out && (
         <div
           className="pointer-events-none absolute left-1/2 z-10 -translate-x-1/2 -translate-y-full rounded-full bg-black/55 px-3 py-1 text-xs font-bold tracking-wide text-white uppercase"
-          style={{ top: `calc(50% - ${big / 2 + (crown ? crown + 12 : 6)}px)` }}
+          style={{ top: `calc(50% + ${clear / 2}px - ${big / 2 + (crown ? crown + 12 : 6)}px)` }}
         >
           Out of the game
         </div>
@@ -355,6 +402,7 @@ function Face(props: Props & { w: number; h: number }) {
           "pointer-events-none absolute inset-0 flex flex-col items-center justify-center transition-opacity " +
           (bannerCentred ? "opacity-25" : out ? "opacity-35 grayscale" : "")
         }
+        style={clear ? { paddingTop: clear } : undefined}
       >
         {/* The total and everything above it. */}
         <div className="relative flex flex-col items-center">
@@ -458,23 +506,6 @@ function Face(props: Props & { w: number; h: number }) {
         </div>
       ) : null}
 
-      {/* With the tray open, each seat gets a door to the dungeon tracker, facing them: in a corner,
-          clear of the crown and the total in the middle, and of the tray bar (see doorCorner). */}
-      {trayOpen && !picking && (props.show.dungeons || player.dungeon || player.completed) && (
-        <button
-          type="button"
-          onClick={props.onDungeon}
-          aria-label={`${name}: dungeons and the initiative`}
-          className={
-            "absolute flex flex-col items-center rounded-2xl bg-black/35 px-2.5 py-1.5 text-white " +
-            (doorCorner === "tr" ? "top-1.5 right-1.5" : doorCorner === "bl" ? "bottom-1.5 left-1.5" : "top-1.5 left-1.5")
-          }
-        >
-          <Icon name="door" className="h-6 w-6" />
-          <span className="text-[11px] font-semibold">Dungeons</span>
-        </button>
-      )}
-
       {mode === "menu" && <Menu {...props} onClose={() => setMode("play")} />}
     </div>
   );
@@ -521,6 +552,8 @@ function Sign({ glyph, size, compact, change }: { glyph: string; size: number; c
 }
 
 /** How wide a compact marker's slot is beside the total, and the − / + slots that hold the change there. */
+/** How far a card's contents keep from the middle button on its top edge (it reaches ~27px in; the round timer under it ~49px). */
+const BUTTON_CLEAR = 40;
 const BADGE = 60;
 const SIGN = 28;
 

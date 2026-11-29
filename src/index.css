@@ -91,6 +91,13 @@ body {
   90% { transform: translateY(-4px) scale(1); }
   100% { transform: translateY(0) scale(1); }
 }
+/* Life counter tools: the table greys out and the tools grow out of the middle button. */
+@keyframes bt-fade-in {
+  from { opacity: 0; }
+}
+@keyframes bt-tray-in {
+  from { opacity: 0; transform: scale(0.85); }
+}
 /* The chooser's pick: the winner's frame breathes so it can't be missed. */
 @keyframes bt-first {
   0%, 100% { opacity: 1; }

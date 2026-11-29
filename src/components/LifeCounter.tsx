@@ -17,6 +17,7 @@ import {
   changeCounter,
   changeLife,
   colorHex,
+  colorInk,
   completeDungeon,
   enterRoom,
   giveMarker,
@@ -181,6 +182,31 @@ function doorCorners(seats: { i: number; turn: Turn; span: boolean }[], cols: nu
               ? bar === "up" ? "left" : "right"
               : bar === "up" ? "right" : "left";
     out[s.i] = side === "top" ? "bl" : side === "left" ? "tr" : "tl";
+    if (s.span || ++inRow === cols) {
+      row++;
+      inRow = 0;
+    }
+  }
+  return out;
+}
+
+/**
+ * Seats with the middle button at the middle of their top edge, from the player's side, so their
+ * contents start below it: an upright or upside-down seat across the whole width whose edge is on
+ * the screen's middle line (2 players, the far seat with 3), or a sideways seat in the middle row of
+ * an odd number of rows (5 and 6 players), whose inner edge is its top.
+ */
+function buttonOnTop(seats: { i: number; turn: Turn; span: boolean }[], cols: number, rows: number): Record<number, boolean> {
+  const out: Record<number, boolean> = {};
+  let row = 0;
+  let inRow = 0;
+  for (const s of seats) {
+    const across = s.span || cols === 1;
+    const below = (row + 1) / rows === 0.5; // this seat's bottom edge (on screen) is the middle line
+    const above = row / rows === 0.5;
+    const middleRow = rows % 2 === 1 && row === (rows - 1) / 2;
+    out[s.i] =
+      (across && ((below && s.turn === 180) || (above && s.turn === 0))) || (middleRow && cols === 2 && (s.turn === 90 || s.turn === 270));
     if (s.span || ++inRow === cols) {
       row++;
       inRow = 0;
@@ -378,6 +404,31 @@ export function LifeCounter({
   const cols = wide ? (n === 2 || n === 4 ? 2 : 3) : n === 2 ? 1 : 2;
   const rows = wide ? Math.ceil(n / cols) : n === 2 ? 2 : Math.ceil(n / 2);
   const doors = doorCorners(seats, cols, rows);
+  const nearButton = buttonOnTop(seats, cols, rows);
+  // With 5-6 players the open tools cover the middle row's two sideways cards, so their dungeons doors
+  // go beside the X instead, each on its player's side and turned to face them.
+  const sideDoors = seats.filter((s) => nearButton[s.i] && (s.turn === 90 || s.turn === 270));
+  const trayDoor = (turn: Turn) => {
+    const s = sideDoors.find((x) => x.turn === turn);
+    if (!s || diceTray) return null;
+    const p = game.players[s.i];
+    if (!(show.dungeons || p.dungeon || p.completed)) return null;
+    return (
+      <button
+        type="button"
+        onClick={() => {
+          setBarOpen(false);
+          setSheet({ kind: "dungeon", p: s.i });
+        }}
+        aria-label={`${playerName(game, s.i)}: dungeons and the initiative`}
+        className="flex flex-col items-center rounded-2xl px-3 py-2 shadow-[0_0_0_2px_currentColor]"
+        style={{ background: colorHex(p.color), color: colorInk(p.color), transform: `rotate(${turn}deg)` }}
+      >
+        <Icon name="door" className="h-7 w-7" />
+        <span className="text-xs font-semibold">Dungeons</span>
+      </button>
+    );
+  };
 
   /**
    * Flicker around the table, slowing down, then land on someone: the seat
@@ -516,6 +567,8 @@ export function LifeCounter({
                 player={game.players[i]}
                 turn={turn}
                 topEdge={seats[0].span ? k === 0 : k < cols}
+                buttonOnTop={nearButton[i]}
+                doorInTray={sideDoors.some((s) => s.i === i)}
                 markers={game.markers}
                 icons={game.icons}
                 custom={game.custom}
@@ -565,7 +618,19 @@ export function LifeCounter({
           ))}
         </div>
 
-        {/* The middle button, which slides open into the tools bar (or the dice). */}
+        {/* With the tools open the table greys out behind them (each seat's dungeons door stays lit, z-26 in
+            LifePanel); a tap on the grey puts them away. Ari 2026-11-29: the tools were too small squeezed
+            into a bar that left the cards showing, so they get the middle of the table instead. */}
+        {barOpen && !giving && (
+          <div
+            aria-hidden="true"
+            onClick={closeTray}
+            className="fixed inset-0 z-[25] bg-black/65"
+            style={{ animation: "bt-fade-in 150ms ease-out" }}
+          />
+        )}
+
+        {/* The middle button, which opens into the tools (or the dice) around it. */}
         <div className="pointer-events-none absolute inset-0 z-30 flex flex-col items-center justify-center gap-2">
           {roll && <RollResult roll={roll} flipped onClear={() => setRoll(null)} />}
           {giving ? (
@@ -576,88 +641,82 @@ export function LifeCounter({
             >
               Cancel
             </button>
-          ) : (
-            <div className="relative flex w-full justify-center">
-              <div
-                className="pointer-events-auto flex items-center overflow-hidden border-4 border-(--color-table) bg-(--color-tray) shadow-[0_2px_10px_rgba(0,0,0,0.22)] transition-[width,border-radius] duration-[250ms] ease-out"
-                // A real radius (half the height) rather than "fully round", so the corners square off
-                // in step with the width instead of snapping at the end. Open, it's two rows tall, so each
-                // side holds its tools in a grid of 48px buttons (3 across; the dice 2 across) and stays
-                // 16px clear of the screen edge.
-                style={{ width: barOpen ? "100%" : "3.75rem", height: barOpen ? "7.25rem" : "3.75rem", borderRadius: barOpen ? 0 : 30 }}
-              >
-                <div className={sideClass("left", barOpen, diceTray)}>
-                  {diceTray ? (
-                    <>
-                      {/* Back to the tools (the X closes the whole tray). */}
-                      <Tool icon="back" label="Back" onClick={backToTools} />
-                      {DICE.slice(0, 3).map((d) => (
-                        <DieButton key={d} label={`d${d}`} onClick={() => rollIt(d)} />
-                      ))}
-                    </>
-                  ) : (
-                    <>
-                      <Tool icon="exit" label="Home" hint="Home: resume, new game, settings" onClick={() => (closeTray(), setScreen("home"))} />
-                      <Tool icon="history" label="History" onClick={() => setSheet({ kind: "history" })} />
-                      <Tool icon="refresh" label="New" hint="New game" onClick={() => setSheet({ kind: "new" })} />
-                      <Tool icon="flag" label="Chooser" hint="Choose who goes first" onClick={whoGoesFirst} />
-                      {/* Here rather than on the right, so the two sides hold five each. */}
-                      <Tool icon="dice" label="Dice" onClick={() => setDiceTray(true)} />
-                    </>
-                  )}
-                </div>
-                <button
-                  type="button"
-                  onClick={() => (barOpen ? closeTray() : setBarOpen(true))}
-                  aria-label={barOpen ? (diceTray ? "Put the dice away" : "Close the tools") : "Open the tools"}
-                  aria-expanded={barOpen}
-                  className="flex h-[3.25rem] w-[3.25rem] shrink-0 items-center justify-center rounded-full bg-white text-black"
-                >
-                  <Icon name={barOpen ? "close" : "menu"} className="h-6 w-6" />
-                </button>
-                <div className={sideClass("right", barOpen, diceTray)}>
-                  {diceTray ? (
-                    <>
-                      {DICE.slice(3).map((d) => (
-                        <DieButton key={d} label={`d${d}`} onClick={() => rollIt(d)} />
-                      ))}
-                      <DieButton label="Coin" coin onClick={() => rollIt("coin")} />
-                    </>
-                  ) : (
-                    <>
-                      {/* Hidden trackers keep their button while they're in play, so they can be put away. */}
-                      {(show.dayNight || game.dayNight) && (
+          ) : barOpen ? (
+            // Two rows of tools with the button between them, so it stays exactly where it was. Rows keep
+            // their height when one holds fewer tools, which keeps the button in the middle.
+            <div
+              className="pointer-events-auto flex w-full max-w-[26rem] flex-col gap-2 rounded-3xl border-4 border-(--color-table) bg-(--color-tray) p-3 shadow-[0_4px_24px_rgba(0,0,0,0.45)]"
+              style={{ animation: "bt-tray-in 160ms ease-out" }}
+            >
+              <div className={TRAY_ROW}>
+                {diceTray ? (
+                  DICE.slice(0, 4).map((d) => <DieButton key={d} label={`d${d}`} onClick={() => rollIt(d)} />)
+                ) : (
+                  <>
+                    <Tool icon="exit" label="Home" hint="Home: resume, new game, settings" onClick={() => (closeTray(), setScreen("home"))} />
+                    <Tool icon="history" label="History" onClick={() => setSheet({ kind: "history" })} />
+                    <Tool icon="refresh" label="New" hint="New game" onClick={() => setSheet({ kind: "new" })} />
+                    <Tool icon="flag" label="Chooser" hint="Choose who goes first" onClick={whoGoesFirst} />
+                    <Tool icon="dice" label="Dice" onClick={() => setDiceTray(true)} />
+                  </>
+                )}
+              </div>
+              {/* Taller when it holds the sideways doors (turned, they stand ~70px). */}
+              <div className={"grid grid-cols-[1fr_auto_1fr] items-center " + (sideDoors.length && !diceTray ? "h-[4.75rem]" : "")}>
+                <div className="flex justify-center">{trayDoor(90)}</div>
+                <MiddleButton open dice={diceTray} onClick={closeTray} />
+                <div className="flex justify-center">{trayDoor(270)}</div>
+              </div>
+              <div className={TRAY_ROW}>
+                {diceTray ? (
+                  <>
+                    {DICE.slice(4).map((d) => (
+                      <DieButton key={d} label={`d${d}`} onClick={() => rollIt(d)} />
+                    ))}
+                    <DieButton label="Coin" coin onClick={() => rollIt("coin")} />
+                    {/* Back to the tools (the X closes the whole tray). */}
+                    <Tool icon="back" label="Back" onClick={backToTools} />
+                  </>
+                ) : (
+                  <>
+                    {/* Hidden trackers keep their button while they're in play, so they can be put away. */}
+                    {(show.dayNight || game.dayNight) && (
+                      <Tool
+                        icon={game.dayNight === "night" ? "moon" : "sun"}
+                        label={game.dayNight === "night" ? "Night" : game.dayNight === "day" ? "Day" : "Day/night"}
+                        hint="Day and night"
+                        tint={game.dayNight ? DAY_NIGHT_TINT[game.dayNight] : undefined}
+                        onClick={() => setSheet({ kind: "daynight" })}
+                      />
+                    )}
+                    {show.monarch && <Tool icon="crown" label="Monarch" tint="var(--color-gold)" onClick={() => (setBarOpen(false), setGiving("monarch"))} />}
+                    {(show.timer || game.timer?.running) && (
+                      <Tool icon="clock" label={timerShown ? clockText : "Timer"} hint="Round timer" tint={timeUp ? "#fca5a5" : undefined} onClick={() => setSheet({ kind: "timer" })} />
+                    )}
+                    {canJudge ? (
+                      <Tool icon="scales" label="Judge" onClick={() => setSheet({ kind: "judge" })} />
+                    ) : (
+                      judgeAccess && (
                         <Tool
-                          icon={game.dayNight === "night" ? "moon" : "sun"}
-                          label={game.dayNight === "night" ? "Night" : game.dayNight === "day" ? "Day" : "Day/night"}
-                          hint="Day and night"
-                          tint={game.dayNight ? DAY_NIGHT_TINT[game.dayNight] : undefined}
-                          onClick={() => setSheet({ kind: "daynight" })}
+                          icon="scales"
+                          label="Judge"
+                          hint={judgeSignedInAs ? "Judge (not in your invite)" : "Judge (needs an invite)"}
+                          onClick={() => setSheet({ kind: "judgeLocked" })}
                         />
-                      )}
-                      {show.monarch && <Tool icon="crown" label="Monarch" tint="var(--color-gold)" onClick={() => (setBarOpen(false), setGiving("monarch"))} />}
-                      {(show.timer || game.timer?.running) && (
-                        <Tool icon="clock" label={timerShown ? clockText : "Timer"} hint="Round timer" tint={timeUp ? "#fca5a5" : undefined} onClick={() => setSheet({ kind: "timer" })} />
-                      )}
-                      {canJudge ? (
-                        <Tool icon="scales" label="Judge" onClick={() => setSheet({ kind: "judge" })} />
-                      ) : (
-                        judgeAccess && (
-                          <Tool
-                            icon="scales"
-                            label="Judge"
-                            hint={judgeSignedInAs ? "Judge (not in your invite)" : "Judge (needs an invite)"}
-                            onClick={() => setSheet({ kind: "judgeLocked" })}
-                          />
-                        )
-                      )}
-                      <Tool icon="cardBack" label="Cards" onClick={() => setSheet({ kind: "cards" })} />
-                    </>
-                  )}
-                </div>
+                      )
+                    )}
+                    <Tool icon="cardBack" label="Cards" onClick={() => setSheet({ kind: "cards" })} />
+                  </>
+                )}
+              </div>
+            </div>
+          ) : (
+            <div className="relative">
+              <div className="pointer-events-auto rounded-full border-4 border-(--color-table) bg-(--color-tray) shadow-[0_2px_10px_rgba(0,0,0,0.22)]">
+                <MiddleButton open={false} dice={false} onClick={() => setBarOpen(true)} />
               </div>
               {/* The clock hangs under the middle button while it runs (or a countdown is set), for the whole table. */}
-              {timerShown && !barOpen && (
+              {timerShown && (
                 <button
                   type="button"
                   onClick={() => setSheet({ kind: "timer" })}
@@ -669,7 +728,7 @@ export function LifeCounter({
                 </button>
               )}
               {/* Day or night shows on the middle button too, so the whole table sees it with the tray shut. */}
-              {game.dayNight && !barOpen && (
+              {game.dayNight && (
                 <span
                   className="absolute top-0 flex h-6 w-6 -translate-y-1 items-center justify-center rounded-full border-2 border-(--color-table) bg-(--color-tray)"
                   style={{ left: "calc(50% + 1.1rem)", color: DAY_NIGHT_TINT[game.dayNight] }}
@@ -805,23 +864,25 @@ export function LifeCounter({
   );
 }
 
-/** A button in the middle bar. */
-/** A tray button: icon and short label; `hint` is the fuller name for tooltips and screen readers. */
-/**
- * One side of the open tray: a grid of 48px buttons, 3 across (the dice 2 across, so they're bigger).
- * Padding on the outer side only: with the tray's 4px border and the table's 6px gutter it keeps the
- * outermost buttons 16px from the screen edge, and it leaves 48px buttons room on a 375px phone.
- */
-function sideClass(side: "left" | "right", open: boolean, dice: boolean): string {
+/** One row of the open tools: up to five big buttons, centred, each at most 76px wide. */
+const TRAY_ROW = "flex h-[4.5rem] justify-center gap-1";
+
+/** The round button in the middle of the table: opens the tools, and shut (X) sits between their two rows. */
+function MiddleButton({ open, dice, onClick }: { open: boolean; dice: boolean; onClick: () => void }) {
   return (
-    "grid min-w-0 flex-1 content-center overflow-hidden transition-opacity duration-150 " +
-    (dice ? "grid-cols-2 " : "grid-cols-3 ") +
-    // Only while open: shut, the sides are 0 wide and padding would push the middle button off centre.
-    (open ? (side === "left" ? "pl-1.5 " : "pr-1.5 ") : "") +
-    (open ? "opacity-100" : "pointer-events-none opacity-0")
+    <button
+      type="button"
+      onClick={onClick}
+      aria-label={open ? (dice ? "Put the dice away" : "Close the tools") : "Open the tools"}
+      aria-expanded={open}
+      className="flex h-[3.25rem] w-[3.25rem] shrink-0 items-center justify-center rounded-full bg-white text-black"
+    >
+      <Icon name={open ? "close" : "menu"} className="h-6 w-6" />
+    </button>
   );
 }
 
+/** A tool: a big icon and a short label; `hint` is the fuller name for tooltips and screen readers. */
 function Tool({ icon, label, hint, onClick, tint, disabled }: { icon: IconName; label: string; hint?: string; onClick: () => void; tint?: string; disabled?: boolean }) {
   return (
     <button
@@ -830,11 +891,11 @@ function Tool({ icon, label, hint, onClick, tint, disabled }: { icon: IconName; 
       disabled={disabled}
       aria-label={hint ?? label}
       title={hint ?? label}
-      className="flex h-12 min-w-0 flex-col items-center justify-center rounded-xl text-(--color-tray-ink) hover:bg-(--color-tray-ink)/10 disabled:opacity-30"
+      className="flex h-[4.5rem] max-w-[4.75rem] min-w-0 flex-1 basis-0 flex-col items-center justify-center rounded-xl text-(--color-tray-ink) hover:bg-(--color-tray-ink)/10 disabled:opacity-30"
       style={tint ? { color: tint } : undefined}
     >
-      <Icon name={icon} className="h-5.5 w-5.5" />
-      <span className="mt-0.5 max-w-full truncate px-0.5 text-[10px] leading-none text-(--color-tray-ink)/70">{label}</span>
+      <Icon name={icon} className="h-8 w-8" />
+      <span className="mt-1.5 max-w-full truncate px-0.5 text-xs leading-none text-(--color-tray-ink)/75">{label}</span>
     </button>
   );
 }
@@ -929,11 +990,11 @@ function DieButton({ label, coin, onClick }: { label: string; coin?: boolean; on
       type="button"
       onClick={onClick}
       aria-label={coin ? "Flip a coin" : `Roll a ${label}`}
-      className="flex h-12 min-w-0 items-center justify-center rounded-xl text-(--color-tray-ink) hover:bg-(--color-tray-ink)/10"
+      className="flex h-[4.5rem] max-w-[4.75rem] min-w-0 flex-1 basis-0 items-center justify-center rounded-xl text-(--color-tray-ink) hover:bg-(--color-tray-ink)/10"
     >
       <span
         className={
-          "flex h-9 min-w-9 items-center justify-center border-2 px-1 font-life text-sm font-black " +
+          "flex h-14 min-w-14 items-center justify-center border-2 px-1 font-life text-lg font-black " +
           (coin ? "rounded-full border-(--color-gold) text-(--color-gold)" : "rounded-lg border-(--color-tray-ink)/70")
         }
       >
