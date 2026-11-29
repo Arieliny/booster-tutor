@@ -15,7 +15,9 @@ const HEAD = "text-[11px] font-medium tracking-wide text-(--color-text-dim) uppe
 function Page({ bar, banner, center, children }: { bar: React.ReactNode; banner?: React.ReactNode; center?: boolean; children: React.ReactNode }) {
   const fan = (
     <p className="text-center text-[11px] text-(--color-text-dim)">
-      Unofficial Fan Content permitted under the Wizards of the Coast Fan Content Policy. Not approved/endorsed by Wizards.
+      {/* The policy's full wording (Ari 2026-11-29). */}
+      Unofficial Fan Content permitted under the Wizards of the Coast Fan Content Policy. Not approved/endorsed by Wizards. Portions of the materials
+      used are property of Wizards of the Coast. ©Wizards of the Coast LLC.
       <br />
       {versionLabel()}
     </p>

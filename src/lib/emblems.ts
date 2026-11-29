@@ -13,6 +13,8 @@ export const RING_ABILITIES = [
 export const emblemText = (name: string): string => EMBLEMS.find((e) => e.name === name)?.text ?? "";
 
 export const emblemArt = (name: string): string | undefined => EMBLEMS.find((e) => e.name === name)?.art;
+/** Who painted an emblem's art (credited on the emblem screen, since the badge shows the art crop). */
+export const emblemArtist = (name: string): string | undefined => EMBLEMS.find((e) => e.name === name)?.artist;
 
 /**
  * The planeswalker's short name for an emblem badge: "Elspeth, Knight-Errant" -> "Elspeth",

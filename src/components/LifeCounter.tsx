@@ -47,7 +47,7 @@ import {
   type Game,
   type Player,
 } from "../lib/life";
-import { RING_ABILITIES, emblemText, searchEmblems } from "../lib/emblems";
+import { RING_ABILITIES, emblemArtist, emblemText, searchEmblems } from "../lib/emblems";
 import { Icon, type IconName } from "./Icon";
 import { LifePanel, Turned, type Corner, type Turn } from "./LifePanel";
 import { Sheet } from "./Sheet";
@@ -1361,6 +1361,10 @@ function EmblemScreen({
                 </div>
               </div>
               <p className="mt-1 text-xs leading-snug text-(--color-text-dim)">{emblemText(e.name)}</p>
+              {/* Its art shows on the badge, so the artist and copyright show here (Scryfall's rule for art crops). */}
+              {emblemArtist(e.name) && (
+                <p className="mt-1 text-[11px] text-(--color-text-dim) italic">Art by {emblemArtist(e.name)} · © Wizards of the Coast</p>
+              )}
             </li>
           ))}
         </ul>
