@@ -1,10 +1,8 @@
 /**
- * Which app this build is. The same code ships as two apps:
- *   - Booster Tutor (the default): invite-only, everything.
- *   - LifeTutor (`VITE_APP=table`, or `vite --mode table` via .env.table): the
- *     life counter for anyone, with Booster Tutor behind an invite.
- * Vercel builds each from its own project on this repo; see ROADMAP item E.
+ * Until 2026-11-29 this repo built two apps (Booster Tutor, and LifeTutor with VITE_APP=table).
+ * LifeTutor now lives in its own repo (Arieliny/lifetutor). Kept as a constant so the code the two
+ * repos share reads the same in both; the judge sends `app: "booster"` from here.
  */
-export const IS_TABLE_APP = import.meta.env.VITE_APP === "table";
+export const IS_TABLE_APP = false;
 
-export const APP_NAME = IS_TABLE_APP ? "LifeTutor" : "Booster Tutor";
+export const APP_NAME = "Booster Tutor";

@@ -41,24 +41,12 @@ window.addEventListener('vite:preloadError', (event) => {
  */
 startUpdates()
 
-// One build, two apps (lib/app-flavor.ts). Each loads only its own root; the
-// flavor is a build-time constant, so the other branch is dropped from the bundle.
+// LifeTutor split off into its own repo (Arieliny/lifetutor) on 2026-11-29; this repo is Booster Tutor only.
 const root = createRoot(document.getElementById('root')!)
-// Checked inline (not via app-flavor) so the build can see it and drop the other app.
-if (import.meta.env.VITE_APP === 'table') {
-  void import('./TableApp.tsx').then(({ TableApp }) =>
-    root.render(
-      <StrictMode>
-        <TableApp />
-      </StrictMode>,
-    ),
-  )
-} else {
-  void import('./BoosterTutor.tsx').then(({ BoosterTutor }) =>
-    root.render(
-      <StrictMode>
-        <BoosterTutor />
-      </StrictMode>,
-    ),
-  )
-}
+void import('./BoosterTutor.tsx').then(({ BoosterTutor }) =>
+  root.render(
+    <StrictMode>
+      <BoosterTutor />
+    </StrictMode>,
+  ),
+)

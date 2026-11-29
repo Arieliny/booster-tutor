@@ -1,4 +1,4 @@
-import { defineConfig, loadEnv } from 'vite'
+import { defineConfig } from 'vite'
 import react from '@vitejs/plugin-react'
 import tailwindcss from '@tailwindcss/vite'
 import { VitePWA } from 'vite-plugin-pwa'
@@ -13,40 +13,22 @@ const devApi = { '/api': { target: 'http://localhost:5186', changeOrigin: false 
 const esc = (v: string) =>
   v.replace(/&/g, '&amp;').replace(/"/g, '&quot;').replace(/</g, '&lt;').replace(/>/g, '&gt;')
 
-// The installable app's identity, per flavor (src/lib/app-flavor.ts): Booster Tutor,
-// or LifeTutor when VITE_APP=table (the LifeTutor Vercel project sets it; locally
-// `vite --mode table` reads .env.table).
-const manifests = {
-  booster: {
-    name: 'Booster Tutor',
-    short_name: 'Booster Tutor',
-    description: 'Magic cube tools, rules judge and set grades',
-    siteUrl: 'https://booster-tutor.vercel.app',
-    apple: 'apple-touch-icon.png',
-    icon192: '/icon-192.png',
-    icon512: '/icon-512.png',
-    maskable: '/icon-512.png',
-    // A normal app window with the phone's status bar (Ari, 2026-11-10, once Life moved out).
-    display: 'standalone' as const,
-  },
-  table: {
-    name: 'LifeTutor',
-    short_name: 'LifeTutor',
-    description: 'A life counter for Magic, with a rules judge and card search',
-    siteUrl: 'https://lifetutorapp.vercel.app',
-    apple: 'lifetutor-apple-touch-icon.png',
-    icon192: '/lifetutor-192.png',
-    icon512: '/lifetutor-512.png',
-    maskable: '/lifetutor-maskable-512.png',
-    // Full screen (no status bar), so the life counter needs no browser full screen
-    // and Chrome shows no "to exit full screen" banner.
-    display: 'fullscreen' as const,
-  },
+// The installable app's identity. (LifeTutor, which this repo also built until
+// 2026-11-29, now lives in its own repo, Arieliny/lifetutor.)
+const app = {
+  name: 'Booster Tutor',
+  short_name: 'Booster Tutor',
+  description: 'Magic cube tools, rules judge and set grades',
+  siteUrl: 'https://booster-tutor.vercel.app',
+  apple: 'apple-touch-icon.png',
+  icon192: '/icon-192.png',
+  icon512: '/icon-512.png',
+  maskable: '/icon-512.png',
+  // A normal app window with the phone's status bar (Ari, 2026-11-10, once Life moved out).
+  display: 'standalone' as const,
 }
 
-export default defineConfig(({ mode }) => {
-  const env = loadEnv(mode, process.cwd(), '')
-  const app = manifests[env.VITE_APP === 'table' ? 'table' : 'booster']
+export default defineConfig(() => {
   const builtAt = new Date().toISOString()
   return {
   // Shown as "Version <date, time>" (src/lib/build-info.ts), and compared with
@@ -64,9 +46,7 @@ export default defineConfig(({ mode }) => {
         this.emitFile({ type: 'asset', fileName: 'version.json', source: JSON.stringify({ builtAt }) })
       },
     },
-    // The page title and link-preview tags per app, so a pasted lifetutorapp link
-    // says LifeTutor (not Booster Tutor) in WhatsApp and the like. Previews want an
-    // absolute image URL, hence siteUrl.
+    // The page title and link-preview tags. Previews want an absolute image URL, hence siteUrl.
     {
       name: 'app-html-meta',
       transformIndexHtml(html: string) {
