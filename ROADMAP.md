@@ -640,6 +640,89 @@ Booster Tutor could get the same for My cube later, but LifeTutor's friends need
 - The welcome card reads left-aligned; the resume button has a name ("Back to the table: life 20, 20");
   a looked-up card shows its text at once and its oldest art follows (it waited for both, 3-6 s).
 
+### H. LifeTutor tournaments  *(roadmap drafted 2026-11-29 at Ari's request; not started; decisions below are Ari's to make)*
+
+Run a whole event from LifeTutor: who's playing, seats for the draft, pairings each round,
+results, standings with proper tiebreakers, a top cut, and each match played on the life
+counter it already is. Built on what LifeTutor has: player names, the round timer, the judge,
+invites, and the Upstash store + sync code Booster Tutor uses.
+
+**Decisions first (they change the build):**
+
+1. **Formats.** 1v1 matches (cube draft, sealed, constructed) only, or Commander pods
+   (3-5 players, placement points) as well? *Proposal: 1v1 first, pods later (phase 6).*
+2. **Phones.** One organiser phone runs everything (works offline, nothing to join), or every
+   player's phone joins and sees its own pairing and reports its own result (needs internet and
+   the server)? *Proposal: one phone first (phases 1-4), joining as phase 5; the event lives on
+   the organiser's phone either way, and the server copy only mirrors it.*
+3. **Match length.** Best of 3 needs a game score per match on the table (Ari declined a
+   "best-of-3 match score" for plain games on 2026-10-16; in a tournament it's needed). Bo1
+   option too?
+4. **Who can change things.** Anyone at the event, or only the organiser (results, drops,
+   re-pairs)? Proposal: players report, the organiser can fix anything, every change is undoable.
+5. **Sign-in.** None to join (LifeTutor's rule, and the Fan Content Policy: no required sign-up
+   for free content). Organiser features open to all, or behind an invite like the judge?
+
+**Features:**
+
+- **H1. Event setup.** Name, format, players (pick from a saved roster of regulars, or type new
+  names), match length, round length (the timer's countdowns), number of Swiss rounds
+  (suggested from the player count: 3 for 5-8, 4 for 9-16, 5 for 17-32), top cut (none, top 4,
+  top 8). Can start with 2-64 players.
+- **H2. Draft seating (cube / booster draft).** Random seats around the table, pods of 6-8 when
+  there are more players (pods kept for pairings), pass direction per pack. Round 1 pairs across
+  the table (seat 1 vs 5 in an 8-pod), the usual cube convention; or random.
+- **H3. Swiss pairings (the engine).** By match points, never a rematch if avoidable, random
+  within a points group, the bye (counts as a 2-0 win) to the lowest-ranked player who hasn't
+  had one; late entries (join with a loss or zero), drops (no more pairings, results stay),
+  table numbers, and the organiser can swap or re-pair by hand. Pure logic in `lib/tournament.ts`,
+  tested hard (pure functions like `life.ts`).
+- **H4. Results.** Per match: games won by each and draws (2-0, 2-1, 1-1, 1-1-1, intentional
+  draw, a draw at time). Entered at the table phone or by the organiser; the round closes when
+  every result is in (organiser can force it). Changing an old result redoes later standings.
+- **H5. Standings and tiebreakers (Magic Tournament Rules, appendix C).** Match points 3/1/0;
+  opponents' match-win %, game-win %, opponents' game-win %, each floored at 33%; byes left out
+  of the opponents' figures. Shown after every round, with each player's record.
+- **H6. Top cut.** Single elimination seeded from the standings (1 v 8, 4 v 5 ...), higher seed
+  chooses to play or draw, the bracket on screen, a winner screen.
+- **H7. Playing a match on the life counter.** From a pairing, "Play": the table opens as a
+  2-player game with both names and the round's countdown; life resets between games, game wins
+  show at the top of each card (1-0); at match end, "Report 2-1" fills in the result. Time
+  called: the MTR's five extra turns, counted on the table.
+- **H8. Event clock.** The organiser starts the round; every phone at the event shows the same
+  countdown (one start time from the server, so phones agree), warnings at 10 and 5 minutes, then
+  "Time: 5 turns".
+- **H9. Joining from your own phone (if decision 2 says so).** A short event code and a QR on
+  the organiser's screen; joining picks your name from the player list. You see your table,
+  opponent, the clock, the standings; you report your match and your opponent confirms (or the
+  organiser does). Live updates by polling the server every few seconds; the organiser's phone
+  stays the source of truth and keeps working if the internet drops (it syncs when it's back).
+  Server: `api/event.ts` + Redis keys per event, expiring after 30 days; same rate limits and
+  "fails closed" habits as the other endpoints.
+- **H10. Commander pods (if decision 1 says so).** Pods of 4 (3s or 5s to fit the count),
+  random seats, points by placement or win/draw, re-podding that avoids repeat tables.
+- **H11. Roster, history and sharing.** Saved regulars (names, colours) for quick setup; past
+  events with final standings; each player's record and head-to-head; share the standings
+  (image or text) to the group chat. A season / league table later, if wanted.
+- **H12. Screens.** Events (current, past, "New event"); setup; seating; the round (pairings with
+  table numbers and status, the clock); report result; standings; bracket; for a player: "my
+  match". All at phone size first, readable across a table.
+
+**Phases (each one usable on its own):**
+
+1. **Swiss on one phone.** H1 (without the roster), H3, H4 by the organiser, H5, event clock on
+   one phone. Enough to run a cube night.
+2. **Matches on the counter.** H7, with game wins and Report.
+3. **Draft seating and top cut.** H2, H6.
+4. **Roster and history.** H11.
+5. **Everyone's phones.** H8 across phones, H9.
+6. **Commander pods.** H10.
+
+**Testing:** unit tests for pairings and tiebreakers against worked examples (including the
+MTR's), simulated events of 5 to 64 players with drops, byes and late entries (no rematches,
+everyone paired, standings match a hand count), then a fake-friends run through the screens on
+phone sizes like the 2026-11-16 LifeTutor test.
+
 ---
 
 ## Out of scope (still)
