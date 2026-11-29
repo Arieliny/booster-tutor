@@ -149,9 +149,10 @@ const PATHS = {
   // Treasure: a domed chest with two straps and a lock (Ari's pick, 2026-11-29).
   chest: (
     <>
-      <path d="M4 11.5V10a5 5 0 0 1 5-5h6a5 5 0 0 1 5 5v1.5" />
-      <path d="M3.5 11.5h17V19a1 1 0 0 1-1 1h-15a1 1 0 0 1-1-1z" />
-      <path d="M7.5 5.6V20M16.5 5.6V20" />
+      {/* One outline: the lid is as wide as the chest, its sides running straight down (Ari's "E1"). */}
+      <path d="M3.5 11.5V10a5.5 5 0 0 1 5.5-5h6a5.5 5 0 0 1 5.5 5v9a1 1 0 0 1-1 1h-15a1 1 0 0 1-1-1z" />
+      <path d="M3.5 11.5h17" />
+      <path d="M7.5 5.4V20M16.5 5.4V20" />
       <rect x="10" y="10" width="4" height="5" rx="1" fill="currentColor" strokeWidth={1} />
     </>
   ),
