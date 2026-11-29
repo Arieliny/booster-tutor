@@ -263,16 +263,14 @@ describe("counter caps", () => {
 });
 
 describe("counter symbols", () => {
-  it("poison shows the Phyrexian symbol by default, can switch, and the choice carries to the next game", async () => {
-    const { counterIcon, setCounterIcon } = await import("../src/lib/life");
-    let g = newGame(2, 20);
+  it("poison is the Phyrexian symbol only, even in a game saved with the old droplet; energy has its own icon", async () => {
+    const { counterIcon } = await import("../src/lib/life");
+    const g = newGame(2, 20);
     expect(counterIcon(g, "poison")).toBe("phyrexian");
-    // Energy shows the official card symbol rather than an icon.
-    expect(COUNTERS.find((c) => c.key === "energy")?.symbol).toBe("E");
-    g = setCounterIcon(g, "poison", "droplet");
-    expect(counterIcon(g, "poison")).toBe("droplet");
-    expect(g.history).toHaveLength(0);
-    expect(counterIcon(newGame(2, 20, g), "poison")).toBe("droplet");
+    // Blood uses the droplet, so poison no longer offers it; a saved choice of it is ignored.
+    expect(COUNTERS.find((c) => c.key === "poison")?.icons).toBeUndefined();
+    expect(counterIcon({ ...g, icons: { poison: "droplet" } }, "poison")).toBe("phyrexian");
+    expect(counterIcon(g, "energy")).toBe("energy");
   });
 });
 
@@ -425,13 +423,23 @@ describe("the Ring, the city's blessing, emblems and day/night", () => {
   });
 });
 
-describe("emblem chips on the life card", () => {
+describe("emblem badges on the life card", () => {
   it("names each emblem by its planeswalker, counts copies, and folds the rest past two", async () => {
-    const { emblemChips } = await import("../src/lib/emblems");
-    expect(emblemChips([])).toEqual([]);
-    expect(emblemChips(["Elspeth, Knight-Errant"])).toEqual(["Elspeth emblem"]);
-    expect(emblemChips(["Ajani Resolute", "Ajani Resolute", "Elspeth, Knight-Errant"])).toEqual(["Ajani Resolute emblem ×2", "Elspeth emblem"]);
-    expect(emblemChips(["Ajani Resolute", "Ajani Resolute", "Elspeth, Knight-Errant", "Venser, the Sojourner"])).toEqual(["Ajani Resolute emblem ×2", "+2 more"]);
+    const { emblemBadges, emblemShortName } = await import("../src/lib/emblems");
+    expect(emblemBadges([])).toEqual({ badges: [], more: 0 });
+    expect(emblemBadges(["Elspeth, Knight-Errant"]).badges).toEqual([{ name: "Elspeth, Knight-Errant", label: "Elspeth", count: 1 }]);
+    expect(emblemBadges(["Ajani Resolute", "Ajani Resolute", "Elspeth, Knight-Errant"]).badges.map((b) => [b.label, b.count])).toEqual([
+      ["Ajani Resolute", 2],
+      ["Elspeth", 1],
+    ]);
+    expect(emblemBadges(["Ajani Resolute", "Ajani Resolute", "Elspeth, Knight-Errant", "Venser, the Sojourner"])).toEqual({
+      badges: [{ name: "Ajani Resolute", label: "Ajani Resolute", count: 2 }],
+      more: 2,
+    });
+    // Long titles drop their "of the ..." / "the ..." so the name fits the badge.
+    expect(emblemShortName("Liliana of the Dark Realms")).toBe("Liliana");
+    expect(emblemShortName("Serra the Benevolent")).toBe("Serra");
+    expect(emblemShortName("The Capitoline Triad")).toBe("The Capitoline Triad");
   });
 });
 

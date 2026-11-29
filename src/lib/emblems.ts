@@ -12,17 +12,19 @@ export const RING_ABILITIES = [
 
 export const emblemText = (name: string): string => EMBLEMS.find((e) => e.name === name)?.text ?? "";
 
+/** The planeswalker's short name for an emblem badge: "Elspeth, Knight-Errant" -> "Elspeth", "Liliana of the Dark Realms" -> "Liliana". */
+export const emblemShortName = (name: string): string => name.split(",")[0].replace(/ (of )?the .*$/i, "");
+
 /**
- * What the emblem chips on a life card say: each emblem by its planeswalker ("Elspeth emblem", with "×2"
- * for a second copy), up to two chips; with three or more different ones the rest fold into "+N more".
+ * The emblem badges on a life card: each emblem by its planeswalker with how many copies, up to two
+ * badges; with three or more different ones the rest fold into `more` (how many emblems that is).
  */
-export function emblemChips(names: string[]): string[] {
+export function emblemBadges(names: string[]): { badges: { name: string; label: string; count: number }[]; more: number } {
   const counts = new Map<string, number>();
   for (const n of names) counts.set(n, (counts.get(n) ?? 0) + 1);
-  const labels = [...counts].map(([n, k]) => `${n.split(",")[0]} emblem${k > 1 ? ` ×${k}` : ""}`);
-  if (labels.length <= 2) return labels;
-  const [, firstCount] = [...counts][0];
-  return [labels[0], `+${names.length - firstCount} more`];
+  const all = [...counts].map(([name, count]) => ({ name, label: emblemShortName(name), count }));
+  if (all.length <= 2) return { badges: all, more: 0 };
+  return { badges: [all[0]], more: names.length - all[0].count };
 }
 
 /** Emblems whose name or text has every word typed (any order, any case). */

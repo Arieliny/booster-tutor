@@ -35,7 +35,7 @@ export type CounterKey =
   | "manaG"
   | "manaC";
 /** Each counter's symbol: names from components/Icon.tsx. */
-export type CounterIcon = "phyrexian" | "droplet" | "star" | "coins" | "gauge" | "storm" | CustomIcon;
+export type CounterIcon = "phyrexian" | "energy" | "star" | "coins" | "gauge" | "storm" | CustomIcon;
 /** The symbols a custom counter can have. */
 export type CustomIcon = "chest" | "food" | "search" | "droplet" | "map" | "flame" | "ticket" | "rad" | "sparkle";
 export type CustomKey = "custom1" | "custom2" | "custom3" | "custom4";
@@ -60,8 +60,8 @@ export const CUSTOM_ICONS: CustomIcon[] = ["chest", "food", "search", "droplet",
 const RETIRED_COUNTERS = ["ticket", "rad"];
 /**
  * Player counters, each with its symbol: an icon (`icons` lists the ones a
- * player can switch between, default first), a card symbol from Scryfall
- * (`symbol`: energy), or for unspent mana a mana pip. Custom counters get
+ * player can switch between, default first; none has a choice now), or for
+ * unspent mana a mana pip. Custom counters get
  * their name and symbol from the game (Game.custom).
  */
 export interface CounterDef {
@@ -69,8 +69,6 @@ export interface CounterDef {
   label: string;
   icon?: CounterIcon;
   icons?: CounterIcon[];
-  /** A Scryfall card symbol shown instead of an icon (the official energy symbol). */
-  symbol?: string;
   /** Mana counters: the mana symbol (W, U, B, R, G, C) shown instead of an icon. */
   pip?: string;
   /** A custom counter: named by the player (see CUSTOM_PRESETS). */
@@ -81,8 +79,10 @@ export interface CounterDef {
 }
 
 export const COUNTERS: CounterDef[] = [
-  { key: "poison", label: "Poison", icon: "phyrexian", icons: ["phyrexian", "droplet"], lethal: 10 },
-  { key: "energy", label: "Energy", symbol: "E" },
+  // Poison is the Phyrexian symbol only: the droplet it could switch to is Blood's (Ari 2026-11-29).
+  { key: "poison", label: "Poison", icon: "phyrexian", lethal: 10 },
+  // The energy symbol, drawn in the app's own line style rather than Scryfall's black card symbol.
+  { key: "energy", label: "Energy", icon: "energy" },
   { key: "experience", label: "Experience", icon: "star" },
   // Each cast of the commander costs 2 more.
   { key: "tax", label: "Commander tax", icon: "coins", step: 2 },
@@ -653,7 +653,10 @@ export const isCustomKey = (key: CounterKey): key is CustomKey => /^custom[1-4]$
 /** The symbol a counter shows in this game (a custom one: whatever it was set to count). */
 export function counterIcon(g: Pick<Game, "icons" | "custom">, key: CounterKey): CounterIcon {
   if (isCustomKey(key)) return g.custom?.[key]?.icon ?? "sparkle";
-  return g.icons?.[key] ?? COUNTERS.find((c) => c.key === key)?.icon ?? "star";
+  const def = COUNTERS.find((c) => c.key === key);
+  // A choice only counts while the counter still offers it (old games may hold poison's retired droplet).
+  const chosen = g.icons?.[key];
+  return chosen && def?.icons?.includes(chosen) ? chosen : (def?.icon ?? "star");
 }
 
 /** What a counter is called in this game (a custom one: its name, or "Custom N" until it's set). */

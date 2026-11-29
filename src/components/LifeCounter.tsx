@@ -1330,25 +1330,35 @@ function EmblemScreen({
   const [q, setQ] = useState("");
   const mine = [...new Set(player.emblems ?? [])].map((e) => ({ name: e, count: player.emblems!.filter((x) => x === e).length }));
   const found = searchEmblems(q);
+  const owned = new Set(player.emblems ?? []);
   return (
     <PlayerScreen turn={turn} color={colorHex(player.color)} title="Emblems" name={name} onClose={onClose}>
       {mine.length > 0 && (
         <ul className="space-y-1.5">
           {mine.map((e) => (
             <li key={e.name} className="rounded-xl border border-(--color-border) bg-(--color-text)/5 p-2.5 text-sm">
-              <div className="flex items-start gap-2">
-                <span className="min-w-0 flex-1 font-semibold">
-                  {e.name}
-                  {e.count > 1 && <span className="ml-1.5 text-(--color-text-dim)">×{e.count}</span>}
-                </span>
-                <button
-                  type="button"
-                  onClick={() => onRemove(e.name)}
-                  aria-label={`Remove ${e.count > 1 ? "one" : "the"} ${e.name} emblem`}
-                  className="-m-1 rounded-full p-1 text-(--color-text-dim) hover:bg-(--color-text)/10 hover:text-(--color-text)"
-                >
-                  <Icon name="close" className="h-4 w-4" />
-                </button>
+              {/* − count +: another copy is one tap away here, not only from the search (Ari 2026-11-29). */}
+              <div className="flex items-center gap-2">
+                <span className="min-w-0 flex-1 font-semibold">{e.name}</span>
+                <div className="flex shrink-0 items-center gap-1">
+                  <button
+                    type="button"
+                    onClick={() => onRemove(e.name)}
+                    aria-label={e.count > 1 ? `Remove one ${e.name} emblem` : `Remove the ${e.name} emblem`}
+                    className="flex h-10 w-10 items-center justify-center rounded-full border border-(--color-border) text-(--color-text) hover:bg-(--color-text)/10"
+                  >
+                    <Icon name="minus" className="h-5 w-5" />
+                  </button>
+                  <span className="min-w-8 text-center font-semibold tabular-nums">×{e.count}</span>
+                  <button
+                    type="button"
+                    onClick={() => onAdd(e.name)}
+                    aria-label={`Add another ${e.name} emblem`}
+                    className="flex h-10 w-10 items-center justify-center rounded-full border border-(--color-accent) text-(--color-accent) hover:bg-(--color-accent)/10"
+                  >
+                    <Icon name="plus" className="h-5 w-5" />
+                  </button>
+                </div>
               </div>
               <p className="mt-1 text-xs leading-snug text-(--color-text-dim)">{emblemText(e.name)}</p>
             </li>
@@ -1379,10 +1389,10 @@ function EmblemScreen({
               <button
                 type="button"
                 onClick={() => onAdd(e.name)}
-                aria-label={`Add the ${e.name} emblem`}
-                className="shrink-0 rounded-full border border-(--color-accent) px-2.5 py-1 text-xs font-semibold text-(--color-accent) hover:bg-(--color-accent)/10"
+                aria-label={owned.has(e.name) ? `Add another ${e.name} emblem` : `Add the ${e.name} emblem`}
+                className="shrink-0 rounded-full border border-(--color-accent) px-2.5 py-1 text-xs font-semibold whitespace-nowrap text-(--color-accent) hover:bg-(--color-accent)/10"
               >
-                Add
+                {owned.has(e.name) ? "Add another" : "Add"}
               </button>
             </li>
           ))}

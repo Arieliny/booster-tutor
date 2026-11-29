@@ -73,6 +73,13 @@ const PATHS = {
     </>
   ),
   droplet: <path d="M12 3s6 6.5 6 11a6 6 0 0 1-12 0c0-4.5 6-11 6-11z" />,
+  // Energy: the card symbol's pointed shield with its bolt inside, simplified and drawn in line.
+  energy: (
+    <>
+      <path d="M5.9 2.4Q12 3.8 18.2 2.4Q19.1 10.6 22.6 14.7Q16 16.6 12.2 21.9Q8.3 16.5 1.8 14.6Q5 10 5.9 2.4z" />
+      <path d="M9.6 4.6h5.2l-3 5.7h5.9L12.4 19.6v-6.3l-6.6.2z" fill="currentColor" strokeWidth={0.8} strokeLinejoin="round" />
+    </>
+  ),
   bolt: <path d="M13 2.5 4.5 14H11l-1 7.5L19.5 10H13z" />,
   rad: (
     <>
@@ -139,7 +146,15 @@ const PATHS = {
   // The city's blessing.
   castle: <path d="M4 21V9h3v2h2V9h2v2h2V9h2v2h2V9h3v12zM10 21v-4a2 2 0 0 1 4 0v4M3 21h18" />,
   // Custom counters: a treasure chest, food (an apple), a folded map, a powerstone, a prowess flame.
-  chest: <path d="M3 10V8a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2v2M3 10h18v9a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1zM3 13h18M12 10v3.5" />,
+  // Treasure: a domed chest with two straps and a lock (Ari's pick, 2026-11-29).
+  chest: (
+    <>
+      <path d="M4 11.5V10a5 5 0 0 1 5-5h6a5 5 0 0 1 5 5v1.5" />
+      <path d="M3.5 11.5h17V19a1 1 0 0 1-1 1h-15a1 1 0 0 1-1-1z" />
+      <path d="M7.5 5.6V20M16.5 5.6V20" />
+      <rect x="10" y="10" width="4" height="5" rx="1" fill="currentColor" strokeWidth={1} />
+    </>
+  ),
   food: <path d="M12 7.5c-1.6-1.4-4-1.3-5.4.3C4.2 10.5 5 15 7.4 18.2c1 1.3 2 1.8 2.9 1.8.7 0 1.2-.5 1.7-.5s1 .5 1.7.5c.9 0 1.9-.5 2.9-1.8C19 15 19.8 10.5 17.4 7.8c-1.4-1.6-3.8-1.7-5.4-.3zM12 7.5V4.5M12 4.5c.8-1 2-1.5 3.5-1.5" />,
   map: <path d="m3 6 6-2 6 2 6-2v14l-6 2-6-2-6 2zM9 4v14M15 6v14" />,
   gem: <path d="M6 3h12l4 6-10 12L2 9zM2 9h20M8 3l4 6 4-6M12 9v12" />,
@@ -159,6 +174,8 @@ const PATHS = {
   exit: <path d="M14 4h4a2 2 0 0 1 2 2v12a2 2 0 0 1-2 2h-4M9 16l-4-4 4-4M5 12h11" />,
   refresh: <path d="M20 11a8 8 0 0 0-14.9-3.5M4 4v4h4M4 13a8 8 0 0 0 14.9 3.5M20 20v-4h-4" />,
   more: <path d="M5 12h.01M12 12h.01M19 12h.01" strokeWidth={2.8} strokeLinecap="round" />,
+  // The life card's ⋯: bigger dots, so it stands out on the card.
+  moreBold: <path d="M5 12h.01M12 12h.01M19 12h.01" strokeWidth={3.6} strokeLinecap="round" />,
   sparkle: <path d="M12 3v4M12 17v4M3 12h4M17 12h4M6 6l2.5 2.5M15.5 15.5 18 18M6 18l2.5-2.5M15.5 8.5 18 6" />,
   shield: <path d="M12 2.5 19.5 5.5v5.5c0 4.6-3.1 8.4-7.5 10.5-4.4-2.1-7.5-5.9-7.5-10.5V5.5z" />,
   // A planeswalker's emblem: a shield with a star.

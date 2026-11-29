@@ -1,6 +1,6 @@
-import { useEffect, useLayoutEffect, useRef, useState } from "react";
+import { useEffect, useId, useLayoutEffect, useRef, useState } from "react";
 import { dungeonOf } from "../lib/dungeons";
-import { emblemChips } from "../lib/emblems";
+import { emblemBadges } from "../lib/emblems";
 import type { TrackerKey } from "../lib/life-settings";
 import {
   COLORS,
@@ -315,24 +315,31 @@ function Face(props: Props & { w: number; h: number }) {
   const markerLabels = [monarch && "Monarch", ring > 0 && `Ring · ${ring}`, initiative && "Initiative", blessing && "City's blessing", story && "Enduring story"].filter(
     (l): l is string => !!l,
   );
+  // Emblem badges: smaller on short cards (5-6 players), so their row is about the height chips were.
+  const badgeW = props.h < 260 ? 56 : w < 240 ? 62 : 76;
+  const emblemRow = Math.round((badgeW * 2) / 3) + 7;
   const compactIn = (hh: number) => {
     const t = tallIn(hh);
     const wide = markerLabels.reduce((a, l) => a + Math.max(t, l.length * 7.5) + 24, 0) + 20 * (markerLabels.length - 1);
-    return marked && (fitIn(hh, t, under + (emblems ? 34 : player.dungeon || otherChips ? 26 : 0), roomy) < 90 || wide > w - 16);
+    return marked && (fitIn(hh, t, under + (emblems ? emblemRow : player.dungeon || otherChips ? 26 : 0), roomy) < 90 || wide > w - 16);
   };
   // The middle button's reach into this card (it's 60px across, on the edge) and a gap: the contents
   // start below it (Ari 2026-11-29: the initiative door ran into it). Upright cards (2 players, the far
   // seat with 3) always, so the total doesn't jump when someone takes the crown; the short sideways ones
-  // of 5-6 players only while big markers sit above the total (it shrinks for them anyway), not for
-  // the small badges beside it.
-  const clear = props.buttonOnTop && (props.turn % 180 === 0 || (marked && !compactIn(props.h))) ? BUTTON_CLEAR : 0;
+  // of 5-6 players only while big markers sit above the total (it shrinks for them anyway), or rows sit
+  // under it (counters, commander damage, the dungeon room, emblems), which push the total up into it.
+  const crowded = tracked > 0 || cmdrOn || !!player.dungeon || emblems > 0;
+  const clear = props.buttonOnTop && (props.turn % 180 === 0 || crowded || (marked && !compactIn(props.h))) ? BUTTON_CLEAR : 0;
   const h = props.h - clear;
   const fit = (above: number, below: number, widest: number, slack = 50) => fitIn(h, above, below, widest, slack);
   const tall = tallIn(h);
   const compact = compactIn(h);
+  // A short card that also keeps clear of the button and has rows under the total: the change in life
+  // shows in place of the − or + (as on a compact card) instead of keeping a row free under the total.
+  const inlineChange = compact || (clear > 0 && props.turn % 180 !== 0 && crowded);
   const roomChip = !!player.dungeon && !(compact && initiative);
-  // The emblem chips are a little taller than the others.
-  const below = under + (emblems ? 34 : roomChip || otherChips ? 26 : 0);
+  // The emblem badges make their row taller than a chip row.
+  const below = under + (emblems ? emblemRow : roomChip || otherChips ? 26 : 0);
   // Compact: the crown takes the left slot, the door the right, and the Ring and the blessing whichever has room.
   const slots: MarkerIcon[][] = [monarch ? ["crown"] : [], initiative ? ["door"] : []];
   if (ring) slots[slots[0].length <= slots[1].length ? 0 : 1].push("ring");
@@ -429,7 +436,7 @@ function Face(props: Props & { w: number; h: number }) {
           <div className="relative flex items-center" style={{ gap: Math.max(8, big * 0.1) }}>
             {/* Each badge keeps its slot even when alone, so the total stays centred. */}
             {compact && slot(slots[0])}
-            <Sign glyph="−" size={sign} compact={compact} change={compact && delta < 0 ? change : false} />
+            <Sign glyph="−" size={sign} compact={inlineChange} change={inlineChange && delta < 0 ? change : false} />
             {/* At 0 or below it's dimmed, not crossed out: some cards (Platinum Angel...) keep a player in. */}
             {/* Nudged down a touch: this font's digits sit high in their line box. */}
             <div
@@ -440,14 +447,14 @@ function Face(props: Props & { w: number; h: number }) {
             >
               {player.life}
             </div>
-            <Sign glyph="+" size={sign} compact={compact} change={compact && delta > 0 ? change : false} />
+            <Sign glyph="+" size={sign} compact={inlineChange} change={inlineChange && delta > 0 ? change : false} />
             {compact && slot(slots[1])}
           </div>
-          {!compact && (
+          {!inlineChange && (
             <div className="absolute top-full left-1/2 h-6 -translate-x-1/2 font-life text-lg font-black whitespace-nowrap tabular-nums">{change}</div>
           )}
         </div>
-        {!compact && somethingBelow && <div className="h-6 shrink-0" />}
+        {!inlineChange && somethingBelow && <div className="h-6 shrink-0" />}
 
         {tracked > 0 && (
           <div className={"relative " + (tracked > 2 ? "grid grid-cols-2 gap-x-3 gap-y-1" : "flex flex-col items-center gap-1")}>
@@ -471,17 +478,13 @@ function Face(props: Props & { w: number; h: number }) {
         {cmdrOn && <CmdrStrip others={inPlay} values={player.cmdr} values2={player.cmdr2 ?? {}} who={name} onCmdr={props.onCmdr} />}
 
         {((player.dungeon && roomChip) || otherChips) && (
-          <div className="relative mt-1 flex max-w-[80%] flex-wrap justify-center gap-1">
+          <div className="relative mt-1 flex max-w-[86%] flex-wrap items-center justify-center gap-1.5">
             {player.dungeon && roomChip && (
               <Chip onClick={props.onDungeon}>
                 {dungeonOf(player.dungeon.key).name.split(" ")[0]} · {player.dungeon.room}
               </Chip>
             )}
-            {emblemChips(player.emblems ?? []).map((label) => (
-              <Chip key={label} onClick={props.onEmblems} strong>
-                <Icon name="emblem" className="h-[18px] w-[18px] text-[#F5C26B]" /> {label}
-              </Chip>
-            ))}
+            {emblems > 0 && <EmblemRow names={player.emblems ?? []} width={badgeW} onOpen={props.onEmblems} />}
           </div>
         )}
       </div>
@@ -494,9 +497,10 @@ function Face(props: Props & { w: number; h: number }) {
           setMode("menu");
         }}
         aria-label={`${name}: counters, commander damage and color`}
-        className="absolute right-1.5 bottom-1.5 rounded-full px-2.5 py-1.5 opacity-75 hover:bg-black/10 hover:opacity-100"
+        // Big, bright dots, no circle (Ari 2026-11-29: it was easy to miss); a little smaller on small cards.
+        className="absolute right-1 bottom-1 rounded-full p-1.5 hover:bg-black/10"
       >
-        <Icon name="more" className="h-6 w-6" />
+        <Icon name="moreBold" className={h >= 300 ? "h-9 w-9" : "h-7 w-7"} />
       </button>
 
       {/* The door takes this corner while the tray is open. */}
@@ -508,6 +512,78 @@ function Face(props: Props & { w: number; h: number }) {
 
       {mode === "menu" && <Menu {...props} onClose={() => setMode("play")} />}
     </div>
+  );
+}
+
+/** Arena's emblem outline (120 x 80): a shallow arch with flared corners on top, sides curving in, then the V. */
+const EMBLEM_SHAPE = "M3 5Q60-2 117 5L113.5 9.5Q108.5 30 112 50L60 77 8 50Q11.5 30 6.5 9.5Z";
+const inset = (k: number) => `translate(60 40) scale(${k}) translate(-60 -40)`;
+
+/** The name's size in a badge: as big as fits, shrinking so its longest word (STEADFAST) stays whole. */
+const badgeFont = (label: string, width: number) =>
+  Math.round(Math.min(width * 0.12, (width * 0.68) / (0.74 * Math.max(...label.split(" ").map((w) => w.length)))) * 10) / 10;
+
+/** A player's emblems on their card: up to two badges, the rest as "+N more". */
+function EmblemRow({ names, width, onOpen }: { names: string[]; width: number; onOpen: () => void }) {
+  const { badges, more } = emblemBadges(names);
+  return (
+    <>
+      {badges.map((b) => (
+        <EmblemBadge key={b.name} label={b.label} count={b.count} width={width} onClick={onOpen} />
+      ))}
+      {more > 0 && (
+        <Chip onClick={onOpen} strong>
+          +{more} more
+        </Chip>
+      )}
+    </>
+  );
+}
+
+/**
+ * An emblem on the card in MTG Arena's badge shape (Ari's pick "A1", 2026-11-29): a thin gold-to-orange
+ * rim, a dark gap and a silver inner rim, the planeswalker's name inside, and how many copies in the box
+ * at the top right. Tapping it opens the player's emblems.
+ */
+function EmblemBadge({ label, count, width, onClick }: { label: string; count: number; width: number; onClick: () => void }) {
+  const id = useId().replace(/[^a-zA-Z0-9]/g, "");
+  const height = (width * 2) / 3;
+  return (
+    <button
+      type="button"
+      onClick={onClick}
+      aria-label={`${label} emblem${count > 1 ? `, ${count} copies` : ""}`}
+      title={`${label} emblem`}
+      className="pointer-events-auto relative shrink-0"
+      style={{ width, height }}
+    >
+      <svg viewBox="0 0 120 80" width={width} height={height} aria-hidden="true" className="block">
+        <defs>
+          <linearGradient id={`${id}r`} x1="0" y1="0" x2="0" y2="1">
+            <stop offset="0" stopColor="#FFE45C" />
+            <stop offset="0.5" stopColor="#F7B228" />
+            <stop offset="1" stopColor="#EC5A17" />
+          </linearGradient>
+          <linearGradient id={`${id}i`} x1="0" y1="0" x2="0" y2="1">
+            <stop offset="0" stopColor="#454a55" />
+            <stop offset="1" stopColor="#1b1e25" />
+          </linearGradient>
+        </defs>
+        <path d={EMBLEM_SHAPE} fill={`url(#${id}r)`} />
+        <path d={EMBLEM_SHAPE} fill="#14161b" transform={inset(0.94)} />
+        <path d={EMBLEM_SHAPE} fill={`url(#${id}i)`} stroke="#a7adb8" strokeWidth={2.2} transform={inset(0.87)} />
+      </svg>
+      <span className="absolute inset-x-[15%] top-[17%] flex h-[40%] items-center justify-center text-white">
+        <span className="line-clamp-2 text-center leading-[1.05] font-extrabold tracking-wide break-words uppercase" style={{ fontSize: badgeFont(label, width) }}>
+          {label}
+        </span>
+      </span>
+      {count > 1 && (
+        <span className="absolute top-[10%] -right-1.5 rounded-[5px] border-[1.5px] border-[#F59A2A] bg-[#15171c] px-1 text-[11px] leading-snug font-extrabold text-white">
+          {count}
+        </span>
+      )}
+    </button>
   );
 }
 
@@ -593,10 +669,9 @@ function Chip({ children, onClick, danger, strong }: { children: React.ReactNode
   );
 }
 
-/** A counter's symbol: its mana pip, or its icon (poison can be Phyrexian or a droplet). */
-/** A counter's symbol: a mana pip, a card symbol (energy), or its icon (custom: whatever it was set to count). */
+/** A counter's symbol: a mana pip, or its icon (custom: whatever it was set to count). */
 function CounterSymbol({ c, game, size }: { c: CounterDef; game: Pick<Game, "icons" | "custom">; size: number }) {
-  if (c.pip || c.symbol) return <Pip sym={c.pip ?? c.symbol!} size={size} />;
+  if (c.pip) return <Pip sym={c.pip} size={size} />;
   return (
     <span className="block shrink-0" style={{ width: size, height: size }}>
       <Icon name={counterIcon(game, c.key)} className="h-full w-full" />
@@ -913,7 +988,7 @@ function Menu(props: Props & { onClose: () => void }) {
                     </button>
                   )}
                   {c.icons && (
-                    // Which symbol this counter shows (poison: Phyrexian or droplet).
+                    // Which symbol this counter shows, for a counter that offers a choice (none does today).
                     <span className="flex flex-col overflow-hidden rounded-lg border border-(--color-border)">
                       {c.icons.map((ic) => (
                         <button
