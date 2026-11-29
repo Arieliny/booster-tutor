@@ -440,6 +440,41 @@ describe("emblem badges on the life card", () => {
     expect(emblemShortName("Liliana of the Dark Realms")).toBe("Liliana");
     expect(emblemShortName("Serra the Benevolent")).toBe("Serra");
     expect(emblemShortName("The Capitoline Triad")).toBe("The Capitoline Triad");
+    expect(emblemShortName("Teferi Akosa of Zhalfir")).toBe("Teferi Akosa");
+    expect(emblemShortName("Essence of Ajani")).toBe("Essence of Ajani");
+  });
+
+  it("gives two badges with the same name a second line from the title, and only then", async () => {
+    const { emblemBadges, emblemTag } = await import("../src/lib/emblems");
+    expect(emblemBadges(["Kaito, Bane of Nightmares", "Kaito, Cunning Infiltrator"]).badges.map((b) => [b.label, b.tag])).toEqual([
+      ["Kaito", "Bane"],
+      ["Kaito", "Infiltrator"],
+    ]);
+    // Different names: no second line. Kaito Shizuki already reads differently from Kaito.
+    expect(emblemBadges(["Kaito, Bane of Nightmares", "Kaito Shizuki"]).badges.map((b) => b.tag)).toEqual([undefined, undefined]);
+    expect(emblemTag("Liliana of the Dark Realms")).toBe("Dark Realms");
+    expect(emblemTag("Liliana, the Last Hope")).toBe("Last Hope");
+    expect(emblemTag("Elspeth, Sun's Champion")).toBe("Champion");
+  });
+
+  it("lays the badge text out centred, as big as fits, on more lines when that's bigger", async () => {
+    const { badgeLayout } = await import("../src/lib/emblems");
+    const one = badgeLayout("Kaito");
+    expect(one).toHaveLength(1);
+    expect(one[0].text).toBe("KAITO");
+    // A long two-word name goes on two lines (bigger than squeezed onto one).
+    expect(badgeLayout("Ajani Steadfast").map((l) => l.text)).toEqual(["AJANI", "STEADFAST"]);
+    // With a tag: the name, then a smaller tag line; the block stays centred around y = 31.
+    const tagged = badgeLayout("Kaito", "Bane");
+    expect(tagged.map((l) => [l.text, !!l.tag])).toEqual([
+      ["KAITO", false],
+      ["BANE", true],
+    ]);
+    expect(tagged[1].size).toBeLessThan(tagged[0].size);
+    for (const l of [...one, ...tagged, ...badgeLayout("Professor Dellian Fel", "X")]) {
+      expect(l.y).toBeGreaterThan(10);
+      expect(l.y).toBeLessThan(54);
+    }
   });
 });
 

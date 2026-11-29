@@ -1,6 +1,6 @@
 import { useEffect, useId, useLayoutEffect, useRef, useState } from "react";
 import { dungeonOf } from "../lib/dungeons";
-import { emblemBadges } from "../lib/emblems";
+import { badgeLayout, emblemArt, emblemBadges } from "../lib/emblems";
 import type { TrackerKey } from "../lib/life-settings";
 import {
   COLORS,
@@ -519,17 +519,13 @@ function Face(props: Props & { w: number; h: number }) {
 const EMBLEM_SHAPE = "M3 5Q60-2 117 5L113.5 9.5Q108.5 30 112 50L60 77 8 50Q11.5 30 6.5 9.5Z";
 const inset = (k: number) => `translate(60 40) scale(${k}) translate(-60 -40)`;
 
-/** The name's size in a badge: as big as fits, shrinking so its longest word (STEADFAST) stays whole. */
-const badgeFont = (label: string, width: number) =>
-  Math.round(Math.min(width * 0.12, (width * 0.68) / (0.74 * Math.max(...label.split(" ").map((w) => w.length)))) * 10) / 10;
-
 /** A player's emblems on their card: up to two badges, the rest as "+N more". */
 function EmblemRow({ names, width, onOpen }: { names: string[]; width: number; onOpen: () => void }) {
   const { badges, more } = emblemBadges(names);
   return (
     <>
       {badges.map((b) => (
-        <EmblemBadge key={b.name} label={b.label} count={b.count} width={width} onClick={onOpen} />
+        <EmblemBadge key={b.name} name={b.name} label={b.label} tag={b.tag} count={b.count} width={width} onClick={onOpen} />
       ))}
       {more > 0 && (
         <Chip onClick={onOpen} strong>
@@ -542,18 +538,38 @@ function EmblemRow({ names, width, onOpen }: { names: string[]; width: number; o
 
 /**
  * An emblem on the card in MTG Arena's badge shape (Ari's pick "A1", 2026-11-29): a thin gold-to-orange
- * rim, a dark gap and a silver inner rim, the planeswalker's name inside, and how many copies in the box
- * at the top right. Tapping it opens the player's emblems.
+ * rim, a dark gap and a silver inner rim, and how many copies in the box at the top right. The name is
+ * centred and as big as fits (SVG text in the badge's own units, so it scales with the badge), with a
+ * second line from the title when two on the card would say the same name. Behind it, the emblem's art
+ * at full brightness once the picture has loaded (cached after that, so it shows offline too); the
+ * letters get a thin dark outline then. With no picture it's the plain dark badge. Tap: the emblems.
  */
-function EmblemBadge({ label, count, width, onClick }: { label: string; count: number; width: number; onClick: () => void }) {
+function EmblemBadge({
+  name,
+  label,
+  tag,
+  count,
+  width,
+  onClick,
+}: {
+  name: string;
+  label: string;
+  tag?: string;
+  count: number;
+  width: number;
+  onClick: () => void;
+}) {
   const id = useId().replace(/[^a-zA-Z0-9]/g, "");
+  const [artShown, setArtShown] = useState(false);
+  const art = emblemArt(name);
   const height = (width * 2) / 3;
+  const outline = artShown ? { paintOrder: "stroke" as const, stroke: "rgba(0,0,0,0.78)", strokeWidth: 2.4, strokeLinejoin: "round" as const } : {};
   return (
     <button
       type="button"
       onClick={onClick}
-      aria-label={`${label} emblem${count > 1 ? `, ${count} copies` : ""}`}
-      title={`${label} emblem`}
+      aria-label={`${label}${tag ? ` (${tag})` : ""} emblem${count > 1 ? `, ${count} copies` : ""}`}
+      title={`${name} emblem`}
       className="pointer-events-auto relative shrink-0"
       style={{ width, height }}
     >
@@ -568,16 +584,45 @@ function EmblemBadge({ label, count, width, onClick }: { label: string; count: n
             <stop offset="0" stopColor="#454a55" />
             <stop offset="1" stopColor="#1b1e25" />
           </linearGradient>
+          <clipPath id={`${id}c`}>
+            <path d={EMBLEM_SHAPE} transform={inset(0.87)} />
+          </clipPath>
         </defs>
         <path d={EMBLEM_SHAPE} fill={`url(#${id}r)`} />
         <path d={EMBLEM_SHAPE} fill="#14161b" transform={inset(0.94)} />
         <path d={EMBLEM_SHAPE} fill={`url(#${id}i)`} stroke="#a7adb8" strokeWidth={2.2} transform={inset(0.87)} />
+        {art && (
+          <image
+            href={art}
+            x={0}
+            y={-6}
+            width={120}
+            height={88}
+            preserveAspectRatio="xMidYMid slice"
+            clipPath={`url(#${id}c)`}
+            onLoad={() => setArtShown(true)}
+            onError={() => setArtShown(false)}
+            style={{ opacity: artShown ? 1 : 0 }}
+          />
+        )}
+        {/* The silver inner rim again, over the art's edge. */}
+        {artShown && <path d={EMBLEM_SHAPE} fill="none" stroke="#a7adb8" strokeWidth={2.2} transform={inset(0.87)} />}
+        {badgeLayout(label, tag).map((l) => (
+          <text
+            key={l.text + l.y}
+            x={60}
+            y={l.y}
+            textAnchor="middle"
+            fontSize={l.size}
+            fontWeight={l.tag ? 700 : 800}
+            fill={l.tag ? "#eef0f4" : "#ffffff"}
+            letterSpacing="0.04em"
+            style={{ fontFamily: "inherit", ...outline }}
+          >
+            {l.text}
+          </text>
+        ))}
       </svg>
-      <span className="absolute inset-x-[15%] top-[17%] flex h-[40%] items-center justify-center text-white">
-        <span className="line-clamp-2 text-center leading-[1.05] font-extrabold tracking-wide break-words uppercase" style={{ fontSize: badgeFont(label, width) }}>
-          {label}
-        </span>
-      </span>
       {count > 1 && (
         <span className="absolute top-[10%] -right-1.5 rounded-[5px] border-[1.5px] border-[#F59A2A] bg-[#15171c] px-1 text-[11px] leading-snug font-extrabold text-white">
           {count}
