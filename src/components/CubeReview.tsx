@@ -68,6 +68,7 @@ import {
   type TypeFacet,
 } from "../lib/cube-review";
 import { gradeTone, primaryGrade, setReview, type SetReviewCard } from "../lib/set-review";
+import { signed, winRate, winRateRank, WIN_RATE_AVERAGE, WIN_RATE_SOURCE, type WinRate } from "../lib/win-rates";
 import { ManaCost } from "./ManaCost";
 import { PIP_STYLE, SYMBOL_URI } from "../lib/mana";
 import { OfflinePanel } from "./OfflinePanel";
@@ -94,7 +95,7 @@ type View = "home" | "compare" | "changelog" | "all" | "decisions" | "summary" |
 type Member = "in" | "out" | "any";
 type LogKind = "all" | "add" | "cut";
 type Layout = "grid" | "list";
-type SortKey = "name" | "cmc" | "grade" | "role";
+type SortKey = "name" | "cmc" | "grade" | "role" | "winBest" | "winWorst";
 type StatusFilter = Status | "none";
 
 interface Ui {
@@ -516,7 +517,16 @@ export function CubeReview({ onOpenChecklist }: { onOpenChecklist?: () => void }
     if (sort === "cmc") list.sort((a, b) => card(a).cmc - card(b).cmc || byName(a, b));
     else if (sort === "role" && ui.archetype) list.sort((a, b) => roleRank(a) - roleRank(b) || byName(a, b));
     else if (sort === "grade") list.sort((a, b) => gradeSortValue(card(b)) - gradeSortValue(card(a)) || byName(a, b));
-    else list.sort(byName);
+    else if (sort === "winBest" || sort === "winWorst") {
+      // Cards without a (trustworthy) win rate go last either way.
+      const rank = new Map(list.map((id) => [id, winRateRank(card(id))]));
+      const dir = sort === "winBest" ? -1 : 1;
+      list.sort((a, b) => {
+        const [x, y] = [rank.get(a), rank.get(b)];
+        if (x === undefined || y === undefined) return Number(x === undefined) - Number(y === undefined) || byName(a, b);
+        return dir * (x - y) || byName(a, b);
+      });
+    } else list.sort(byName);
     // My decisions holds two different questions: cards in my cube (keep or
     // cut?) and new cards (add or not?). Group them so they're reviewed - and
     // stepped through in the popup - one question at a time.
@@ -1087,6 +1097,8 @@ export function CubeReview({ onOpenChecklist }: { onOpenChecklist?: () => void }
               >
                 <option value="name">Name</option>
                 <option value="cmc">Mana value</option>
+                <option value="winBest">Win rate: best first</option>
+                <option value="winWorst">Win rate: worst first</option>
                 {ui.archetype && <option value="role">Role (payoff, enabler, fits)</option>}
               </select>
               <Segmented
@@ -1099,6 +1111,16 @@ export function CubeReview({ onOpenChecklist }: { onOpenChecklist?: () => void }
               />
             </span>
           </div>
+
+          {view !== "changelog" && (
+            <p className="text-xs text-(--color-text-dim)">
+              Win rates are from{" "}
+              <a href={WIN_RATE_SOURCE} target="_blank" rel="noreferrer" className="text-(--color-accent) hover:underline">
+                17Lands
+              </a>
+              : games in Arena's Powered Cube with the card in hand, against the average card there ({Math.round(WIN_RATE_AVERAGE)}%).
+            </p>
+          )}
 
           {view === "changelog" && days.length > 0 ? (
             changeDaysShown(days, closedDates, limit).map((day) => (
@@ -1824,6 +1846,58 @@ function MemberDots({ id }: { id: string }) {
   );
 }
 
+/** How a card did in Arena's Powered Cube: "+7.7 63.8%". Nothing without enough games (the popup says why). */
+function WinRateText({ w, wins, className }: { w?: WinRate; wins?: boolean; className: string }) {
+  if (!w || w.few) return <span className={className} />;
+  return (
+    <span className={"whitespace-nowrap text-(--color-text-dim) tabular-nums " + className}>
+      <WinDiff diff={w.diff} /> {w.pct.toFixed(1)}%{wins && " wins"}
+    </span>
+  );
+}
+
+function WinDiff({ diff }: { diff: number }) {
+  return <span className={"mr-0.5 font-semibold " + (diff > 0 ? "text-emerald-300" : diff < 0 ? "text-red-300" : "")}>{signed(diff)}</span>;
+}
+
+/** The card popup's win rate: the number, what it's measured against, and how many games are behind it. */
+function WinRatePanel({ c }: { c: ReviewCard }) {
+  const w = winRate(c);
+  // Only worth saying "none" about his own cards; most others were never in Arena's cube.
+  if (!w && !inMyCube(c.id)) return null;
+  const link = (
+    <a href={WIN_RATE_SOURCE} target="_blank" rel="noreferrer" className="text-(--color-accent) hover:underline">
+      17Lands
+    </a>
+  );
+  return (
+    <div className="rounded border border-(--color-border) p-2 text-xs text-(--color-text-dim)">
+      {!w ? (
+        <>No win rate: {link} has no games with this card in Arena's Powered Cube.</>
+      ) : (
+        <>
+          <div className="flex flex-wrap items-baseline gap-x-2">
+            <span className="text-lg font-bold text-(--color-text) tabular-nums">{w.pct.toFixed(1)}%</span>
+            <span className="text-sm text-(--color-text)">win rate when drawn</span>
+          </div>
+          <div className="mt-0.5">
+            {w.few ? (
+              <>Only {w.games.toLocaleString("en-US")} games, too few to trust.</>
+            ) : (
+              <>
+                <WinDiff diff={w.diff} /> against the average card ({w.average.toFixed(1)}%), over {w.games.toLocaleString("en-US")} games.
+              </>
+            )}
+          </div>
+          <div className="mt-0.5">
+            Arena's Powered Cube, {w.when}. From {link}.
+          </div>
+        </>
+      )}
+    </div>
+  );
+}
+
 /** The card's role in the archetype being filtered on: P, E or F. */
 function RolePill({ role }: { role: Role }) {
   return (
@@ -1916,6 +1990,7 @@ const Tile = memo(function Tile({
         </span>
         {!change && <MemberDots id={c.id} />}
       </div>
+      {!change && <WinRateText w={winRate(c)} className="px-0.5 text-[11px]" />}
       {/* Changelog tiles: the tags get their own line, so the name stays readable. */}
       {change && (
         <div className="mt-0.5 space-y-0.5 px-0.5">
@@ -1966,8 +2041,9 @@ const Row = memo(function Row({
       <span className="col-span-2 truncate text-xs text-(--color-text-dim) sm:col-span-1">
         {c.type}
       </span>
-      <span className="col-span-2 sm:col-span-1">
+      <span className="col-span-2 flex items-center justify-between gap-3 sm:col-span-1">
         <MemberDots id={c.id} />
+        <WinRateText w={winRate(c)} className="text-xs sm:w-28 sm:text-right" wins />
       </span>
     </button>
   );
@@ -2465,6 +2541,8 @@ function CardBody({
                   )}
                 </div>
               ))}
+
+              <WinRatePanel c={c} />
 
               <div className="space-y-1 rounded border border-(--color-border) p-2 text-xs text-(--color-text-dim)">
                 {CUBE_KEYS.map((k) => {
