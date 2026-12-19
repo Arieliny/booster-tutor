@@ -1863,8 +1863,9 @@ function WinDiff({ diff }: { diff: number }) {
 /** The card popup's win rate: the number, what it's measured against, and how many games are behind it. */
 function WinRatePanel({ c }: { c: ReviewCard }) {
   const w = winRate(c);
-  // Only worth saying "none" about his own cards; most others were never in Arena's cube.
-  if (!w && !inMyCube(c.id)) return null;
+  const inArena = members.arena.has(c.id);
+  // Only worth saying "none" about his own cards and Arena's; most others were never in Arena's cube.
+  if (!w && !inArena && !inMyCube(c.id)) return null;
   const link = (
     <a href={WIN_RATE_SOURCE} target="_blank" rel="noreferrer" className="text-(--color-accent) hover:underline">
       17Lands
@@ -1872,7 +1873,9 @@ function WinRatePanel({ c }: { c: ReviewCard }) {
   );
   return (
     <div className="rounded border border-(--color-border) p-2 text-xs text-(--color-text-dim)">
-      {!w ? (
+      {!w && inArena ? (
+        <>No win rate yet: {link} has too few games with this card in Arena's Powered Cube.</>
+      ) : !w ? (
         <>No win rate: {link} has no games with this card in Arena's Powered Cube.</>
       ) : (
         <>

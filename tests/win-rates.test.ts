@@ -54,6 +54,10 @@ describe("win rates on My cube's cards", () => {
     expect(winRate({ name: "A Card That Isn't There" })).toBeUndefined();
   });
 
+  it("covers Arena's newer cards even when they aren't in My cube", () => {
+    expect(winRate({ name: "Avacyn, Angel of Horror" })!.pct).toBe(47.6);
+  });
+
   it("doesn't rank a card with too few games", () => {
     const lutri = winRate({ name: "Lutri, the Spellchaser" })!;
     expect(lutri.games).toBeLessThan(MIN_GAMES);

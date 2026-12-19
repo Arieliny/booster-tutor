@@ -10,8 +10,8 @@ import type { ReviewCard } from "./cube-review";
  *
  * Two tables, each with its OWN average, so a card is only ever compared with its own games:
  *   - cube-win-rates.json: every game in 17Lands' public file (scripts/build-cube-win-rates.mjs).
- *   - cube-win-rates-extra.json: cards that file doesn't have (Arena added them in later runs), read
- *     by hand from 17Lands' Card Data page (Cube - Powered, PremierDraft, All Time). Not automated:
+ *   - cube-win-rates-extra.json: every card that file doesn't have (Arena added them in later
+ *     runs), in My cube or not, read by hand from 17Lands' Card Data page (Cube - Powered, PremierDraft, All Time). Not automated:
  *     17Lands asks tools not to call their site. Drop this file once their public file covers them.
  */
 export const WIN_RATE_SOURCE = "https://www.17lands.com/card_data?expansion=Cube+-+Powered&format=PremierDraft";
