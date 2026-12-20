@@ -531,6 +531,23 @@ export function normalizeStatus(id: string, s: Status | undefined): Status | und
   return statusFor(id, s === "keep" || s === "add" ? "yes" : "no");
 }
 
+export type CubeSectionKey = "add" | "maybe" | "cut" | "current";
+
+/**
+ * The "My cube" page's sections, in order: cards marked Add, Maybe and Cut, then every card in the cube now
+ * (the cut and maybe ones again too, so that list is the whole cube). Empty sections are left out.
+ */
+export function myCubeSections(ids: string[], d: Decisions): { key: CubeSectionKey; ids: string[] }[] {
+  const marked = (s: Status) => ids.filter((id) => normalizeStatus(id, d[id]?.status) === s);
+  const sections: { key: CubeSectionKey; ids: string[] }[] = [
+    { key: "add", ids: marked("add") },
+    { key: "maybe", ids: marked("maybe") },
+    { key: "cut", ids: marked("cut") },
+    { key: "current", ids: ids.filter(inMyCube) },
+  ];
+  return sections.filter((s) => s.ids.length > 0);
+}
+
 /** The three buttons a card offers. */
 export function choicesFor(id: string): Status[] {
   return inMyCube(id) ? ["keep", "cut", "maybe"] : ["add", "no", "maybe"];

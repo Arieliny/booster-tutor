@@ -256,6 +256,29 @@ describe("status semantics", () => {
   });
 });
 
+describe("the My cube page's sections", () => {
+  it("lists Add, Maybe, Cut, then the whole cube, and leaves out empty ones", () => {
+    const [cut, maybeCut, kept] = inMine(3);
+    const [added, maybeAdd, refused] = outsideMine(3);
+    const ids = [cut, maybeCut, kept, added, maybeAdd, refused];
+    const t = 1;
+    const d = {
+      [cut]: { status: "cut", t },
+      [maybeCut]: { status: "maybe", t },
+      [added]: { status: "add", t },
+      [maybeAdd]: { status: "maybe", t },
+      [refused]: { status: "no", t },
+    } as const;
+    expect(cr.myCubeSections(ids, d)).toEqual([
+      { key: "add", ids: [added] },
+      { key: "maybe", ids: [maybeCut, maybeAdd] },
+      { key: "cut", ids: [cut] },
+      { key: "current", ids: [cut, maybeCut, kept] },
+    ]);
+    expect(cr.myCubeSections([kept], {}).map((x) => x.key)).toEqual(["current"]);
+  });
+});
+
 describe("summarize", () => {
   it("counts statuses and computes the resulting cube size from cuts and adds", () => {
     const [k1, c1, c2, m1] = inMine(4);

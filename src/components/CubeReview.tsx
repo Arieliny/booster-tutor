@@ -46,6 +46,7 @@ import {
   longDate,
   loadDecisions,
   mergeDecisions,
+  myCubeSections,
   reloadSyncedData,
   logById,
   members,
@@ -59,6 +60,7 @@ import {
   type CubeChange,
   type ColorFacet,
   type CubeKey,
+  type CubeSectionKey,
   type Decisions,
   type LogKey,
   type Printing,
@@ -91,7 +93,7 @@ import { Icon, type IconName } from "./Icon";
 import { PageHeader } from "./PageHeader";
 import { Sheet } from "./Sheet";
 
-type View = "home" | "compare" | "changelog" | "all" | "decisions" | "summary" | "shape" | "bench" | "commit";
+type View = "home" | "cube" | "compare" | "changelog" | "all" | "decisions" | "summary" | "shape" | "bench" | "commit";
 type Member = "in" | "out" | "any";
 type LogKind = "all" | "add" | "cut";
 type Layout = "grid" | "list";
@@ -157,6 +159,7 @@ function loadUi(): Ui {
 
 const VIEW_TITLE: Record<View, string> = {
   home: "My cube",
+  cube: "My cube",
   compare: "Compare cubes",
   changelog: "Changelogs",
   all: "All cards",
@@ -365,7 +368,7 @@ function useReviewState() {
   };
 }
 
-const LIST_VIEWS: View[] = ["compare", "changelog", "all", "decisions", "summary", "shape", "bench", "commit"];
+const LIST_VIEWS: View[] = ["cube", "compare", "changelog", "all", "decisions", "summary", "shape", "bench", "commit"];
 
 /** /my-cube/changelog -> "changelog"; /my-cube -> home. */
 function viewFromPath(pathname: string): View {
@@ -375,6 +378,12 @@ function viewFromPath(pathname: string): View {
 
 function historyTitle(): string | undefined {
   return (window.history.state as { title?: string } | null)?.title;
+}
+
+/** The filters of the list being left, kept on its history entry so Back returns to the same list. */
+interface LeftList {
+  ui: Partial<Ui>;
+  q: string;
 }
 
 /** Facets cleared whenever a list is opened from the home page. */
@@ -392,7 +401,7 @@ export function CubeReview({ onOpenChecklist }: { onOpenChecklist?: () => void }
   // The selected list entry's key: the card id, or in the changelog that plus the date and kind of change
   // (a card can be listed on several dates).
   const [selKey, setSelKey] = useState<string | null>(null);
-  // Changelog dates folded shut.
+  // Changelog dates (or My cube sections) folded shut.
   const [closedDates, setClosedDates] = useState<ReadonlySet<string>>(new Set());
   const [paging, setPaging] = useState({ key: "", n: PAGE });
   const [fullSize, setFullSize] = useState(false);
@@ -412,6 +421,14 @@ export function CubeReview({ onOpenChecklist }: { onOpenChecklist?: () => void }
     const onPop = () => {
       setView(viewFromPath(window.location.pathname));
       setListTitle(historyTitle());
+      const state = window.history.state as { left?: LeftList } | null;
+      if (state?.left) {
+        const { left, ...rest } = state;
+        setUi((u) => ({ ...u, ...left.ui }));
+        setQ(left.q);
+        // Used once: filters changed from here on mustn't be undone by closing a popup.
+        window.history.replaceState(rest, "");
+      }
     };
     window.addEventListener("popstate", onPop);
     return () => window.removeEventListener("popstate", onPop);
@@ -421,6 +438,11 @@ export function CubeReview({ onOpenChecklist }: { onOpenChecklist?: () => void }
 
   /** Open a list from the home page, starting from a clean set of filters. */
   const goView = (v: View, preset: Partial<Ui> = {}, title?: string) => {
+    if (view !== "home") {
+      const { member, log, logKind, logStands, hideMine, colors, types, cmcs, rarities, statuses, base, archetype, staple } = ui;
+      const left: LeftList = { ui: { member, log, logKind, logStands, hideMine, colors, types, cmcs, rarities, statuses, base, archetype, staple }, q };
+      window.history.replaceState({ ...(window.history.state ?? {}), left }, "");
+    }
     patch({ ...CLEAN, ...preset });
     setQ("");
     setSelKey(null);
@@ -491,6 +513,8 @@ export function CubeReview({ onOpenChecklist }: { onOpenChecklist?: () => void }
     switch (view) {
       case "home":
         return [];
+      case "cube":
+        return [...new Set([...data.cubes.mine.cards, ...decided.map(([id]) => id).filter((id) => ["add", "maybe"].includes(normalizeStatus(id, decisions[id].status)!))])];
       case "compare":
         return cubeUnion.filter((id) => matchesMembers(id, ui.member));
       case "changelog":
@@ -552,15 +576,16 @@ export function CubeReview({ onOpenChecklist }: { onOpenChecklist?: () => void }
   }, [view, cardIds, logChanges, ui.logKind]);
   const changeCount = days.reduce((n, d) => n + d.groups.reduce((m, g) => m + g.changes.length, 0), 0);
 
-  // What the list shows, in order: one entry per card, or per change in the changelog (folded dates left out).
-  const keys = useMemo(
-    () =>
-      view === "changelog"
-        ? days.filter((d) => !closedDates.has(d.date)).flatMap((d) => d.groups.flatMap((g) => g.changes.map(changeKey)))
-        : cardIds,
-    [view, days, closedDates, cardIds],
-  );
-  const ids = useMemo(() => (view === "changelog" ? keys.map((k) => k.split("|")[0]) : keys), [view, keys]);
+  const cubeSections = useMemo(() => (view === "cube" ? myCubeSections(cardIds, decisions) : []), [view, cardIds, decisions]);
+
+  // What the list shows, in order: one entry per card, or per change in the changelog, or per section a card is
+  // in on the My cube page (folded dates and sections left out).
+  const keys = useMemo(() => {
+    if (view === "changelog") return days.filter((d) => !closedDates.has(d.date)).flatMap((d) => d.groups.flatMap((g) => g.changes.map(changeKey)));
+    if (view === "cube") return cubeSections.filter((s) => !closedDates.has(s.key)).flatMap((s) => s.ids.map((id) => `${id}|${s.key}`));
+    return cardIds;
+  }, [view, days, closedDates, cardIds, cubeSections]);
+  const ids = useMemo(() => (view === "changelog" || view === "cube" ? keys.map((k) => k.split("|")[0]) : keys), [view, keys]);
 
   const shownIds = useMemo(() => new Set(cardIds), [cardIds]);
 
@@ -696,7 +721,7 @@ export function CubeReview({ onOpenChecklist }: { onOpenChecklist?: () => void }
     return (
       <div className="space-y-5">
         {saveWarning}
-        <HeroCount live={live} />
+        <HeroCount live={live} onOpen={() => goView("cube")} />
 
         {/* minmax(0, 1fr): a plain 1fr column can't shrink below its content, so one long single-line
             row description (they're nowrap + truncate) would widen the whole page past the phone screen. */}
@@ -797,14 +822,23 @@ export function CubeReview({ onOpenChecklist }: { onOpenChecklist?: () => void }
       <PageHeader
         title={listTitle ?? VIEW_TITLE[view]}
         onBack={goHome}
-        backLabel="Back to My cube"
+        backLabel={view === "cube" ? "Back" : "Back to My cube"}
         right={
-          <span
-            className="shrink-0 text-sm text-(--color-text-dim)"
-            title={`${live.current} now − ${live.cuts.length} cut + ${live.adds.length} added`}
-          >
-            My cube <span className="font-semibold tabular-nums text-(--color-text)">{live.result}</span>
-          </span>
+          view === "cube" ? (
+            <span className="shrink-0 text-sm tabular-nums text-(--color-text-dim)">
+              <span className="font-semibold text-(--color-text)">{live.result}</span> after changes
+            </span>
+          ) : (
+            <button
+              type="button"
+              onClick={() => goView("cube")}
+              className="-my-1 flex min-h-12 shrink-0 items-center gap-1 rounded-lg px-1.5 text-sm text-(--color-text-dim) hover:bg-white/5"
+              title={`${live.current} now − ${live.cuts.length} cut + ${live.adds.length} added. Opens your cube.`}
+            >
+              My cube <span className="font-semibold tabular-nums text-(--color-text)">{live.result}</span>
+              <Icon name="chevron" className="h-3.5 w-3.5 shrink-0" />
+            </button>
+          )
         }
       />
       {saveWarning}
@@ -984,7 +1018,7 @@ export function CubeReview({ onOpenChecklist }: { onOpenChecklist?: () => void }
                   onClick={() => setFiltersOpen(false)}
                   className="w-full rounded-lg bg-(--color-accent) py-2.5 text-sm font-semibold text-black hover:bg-(--color-accent-bright)"
                 >
-                  Show {view === "changelog" ? plural(changeCount, "change") : plural(ids.length, "card")}
+                  Show {view === "changelog" ? plural(changeCount, "change") : plural(cardIds.length, "card")}
                 </button>
               }
             >
@@ -1069,7 +1103,9 @@ export function CubeReview({ onOpenChecklist }: { onOpenChecklist?: () => void }
             <span className="text-(--color-text)">
               {view === "changelog"
                 ? `${plural(changeCount, "change")} on ${plural(days.length, "date")}`
-                : plural(ids.length, "card")}
+                : view === "cube" && cardIds.length === baseIds.length
+                  ? `${live.current} cards now`
+                  : plural(cardIds.length, "card")}
             </span>
             {view === "changelog" && days.length > 1 && (
               <button
@@ -1167,20 +1203,41 @@ export function CubeReview({ onOpenChecklist }: { onOpenChecklist?: () => void }
                 }
               />
             ))
-          ) : ids.length === 0 ? (
+          ) : cardIds.length === 0 ? (
             <p className="rounded-lg border border-dashed border-(--color-border) p-8 text-center text-sm text-(--color-text-dim)">
               {activeFilters || q ? "No cards match. Loosen a filter or the search." : "Nothing here — all done."}
             </p>
           ) : (
-            sectionsFor(view, ids, limit).map((section, si) => (
+            (view === "cube" ? cubeSectionsShown(cubeSections, closedDates, limit) : sectionsFor(view, ids, limit)).map((section, si) => (
               <div key={section.key} className="space-y-2">
-                {section.title && (
+                {section.fold && (
+                  // Stays under the app header while its cards scroll by, like the changelog's dates.
+                  <h3 className="sticky top-(--app-header-h,3.5rem) z-20 -mx-1 bg-(--color-bg) px-1">
+                    <button
+                      type="button"
+                      onClick={() =>
+                        setClosedDates((cur) => {
+                          const next = new Set(cur);
+                          if (!next.delete(section.key)) next.add(section.key);
+                          return next;
+                        })
+                      }
+                      aria-expanded={section.fold.open}
+                      className="flex min-h-12 w-full items-center gap-3 border-b border-(--color-border) text-left"
+                    >
+                      <span className={"min-w-0 flex-1 truncate text-base font-semibold " + section.fold.tone}>{section.title}</span>
+                      <span className="shrink-0 text-sm font-semibold tabular-nums text-(--color-text-dim)">{section.total}</span>
+                      <Icon name="chevron" className={"h-4 w-4 shrink-0 text-(--color-text-dim) transition-transform " + (section.fold.open ? "rotate-90" : "")} />
+                    </button>
+                  </h3>
+                )}
+                {section.title && !section.fold && (
                   <h3 className="flex items-baseline gap-2 border-b border-(--color-border) pb-1 pt-2 text-sm font-semibold text-(--color-text)">
                     {section.title}
                     <span className="font-normal text-(--color-text-dim)">{section.total}</span>
                   </h3>
                 )}
-                {layout === "grid" ? (
+                {section.ids.length === 0 ? null : layout === "grid" ? (
                   <div
                     ref={si === 0 ? gridRef : undefined}
                     className="grid grid-cols-3 gap-2 sm:grid-cols-4 md:grid-cols-5 lg:grid-cols-6 xl:grid-cols-7"
@@ -1188,13 +1245,14 @@ export function CubeReview({ onOpenChecklist }: { onOpenChecklist?: () => void }
                     {section.ids.map((id) => (
                       <Tile
                         key={id}
+                        entry={section.fold && `${id}|${section.key}`}
                         c={card(id)}
                         src={imageUrl(card(id), "small")}
                         status={normalizeStatus(id, decisions[id]?.status)}
                         base={!!decisions[id]?.base}
                         role={roleIn(id)}
                         hasNote={!!decisions[id]?.note}
-                        selected={selKey === id}
+                        selected={selKey === (section.fold ? `${id}|${section.key}` : id)}
                         onOpen={open}
                       />
                     ))}
@@ -1204,11 +1262,12 @@ export function CubeReview({ onOpenChecklist }: { onOpenChecklist?: () => void }
                     {section.ids.map((id) => (
                       <Row
                         key={id}
+                        entry={section.fold && `${id}|${section.key}`}
                         c={card(id)}
                         status={normalizeStatus(id, decisions[id]?.status)}
                         base={!!decisions[id]?.base}
                         role={roleIn(id)}
-                        selected={selKey === id}
+                        selected={selKey === (section.fold ? `${id}|${section.key}` : id)}
                         onOpen={open}
                       />
                     ))}
@@ -1533,18 +1592,25 @@ export function LookUp() {
 
 // ---------------------------------------------------------------- home page
 
-/** My cube's size with every Cut and Add applied. */
-function HeroCount({ live }: { live: Summary }) {
+/** My cube's size with every Cut and Add applied; opens the My cube page. */
+function HeroCount({ live, onOpen }: { live: Summary; onOpen: () => void }) {
   return (
-    <div className="rounded-xl border border-(--color-border) bg-(--color-bg-elev) p-4">
-      <div className="text-xs text-(--color-text-dim)">Your cube after your decisions</div>
-      <div className="text-3xl font-semibold tabular-nums text-(--color-text)">{live.result} cards</div>
-      <div className="mt-0.5 text-sm tabular-nums text-(--color-text-dim)">
-        {live.current} now · <span className="text-red-300">{live.cuts.length} cut</span> ·{" "}
-        <span className="text-emerald-300">{live.adds.length} added</span>
-        {live.counts.maybe > 0 && <span className="text-amber-300"> · {live.counts.maybe} maybe</span>}
-      </div>
-    </div>
+    <button
+      type="button"
+      onClick={onOpen}
+      className="flex w-full items-center gap-3 rounded-xl border border-(--color-border) bg-(--color-bg-elev) p-4 text-left hover:bg-white/5"
+    >
+      <span className="min-w-0 flex-1">
+        <span className="block text-xs text-(--color-text-dim)">Your cube after your decisions</span>
+        <span className="block text-3xl font-semibold tabular-nums text-(--color-text)">{live.result} cards</span>
+        <span className="mt-0.5 block text-sm tabular-nums text-(--color-text-dim)">
+          {live.current} now · <span className="text-red-300">{live.cuts.length} cut</span> ·{" "}
+          <span className="text-emerald-300">{live.adds.length} added</span>
+          {live.counts.maybe > 0 && <span className="text-amber-300"> · {live.counts.maybe} maybe</span>}
+        </span>
+      </span>
+      <Icon name="chevron" className="h-4 w-4 shrink-0 text-(--color-text-dim)" />
+    </button>
   );
 }
 
@@ -1589,13 +1655,40 @@ function HomeRow({
 
 // ---------------------------------------------------------------- pieces
 
+interface ListSection {
+  key: string;
+  title: string | null;
+  ids: string[];
+  total: number;
+  /** The My cube page's sections fold, and a card can be in two of them. */
+  fold?: { open: boolean; tone: string };
+}
+
+const CUBE_SECTION: Record<CubeSectionKey, { title: string; tone: string }> = {
+  add: { title: "Add", tone: "text-emerald-300" },
+  maybe: { title: "Maybe", tone: "text-amber-300" },
+  cut: { title: "Cut", tone: "text-red-300" },
+  current: { title: "Current cards", tone: "text-(--color-text)" },
+};
+
+/** The My cube sections to render while only `limit` cards are on screen; folded ones cost nothing. */
+function cubeSectionsShown(sections: { key: CubeSectionKey; ids: string[] }[], closed: ReadonlySet<string>, limit: number): ListSection[] {
+  let left = limit;
+  return sections.map(({ key, ids }) => {
+    const open = !closed.has(key);
+    const shown = open ? ids.slice(0, left) : [];
+    left -= shown.length;
+    return { key, title: CUBE_SECTION[key].title, ids: shown, total: ids.length, fold: { open, tone: CUBE_SECTION[key].tone } };
+  });
+}
+
 /**
  * My decisions splits into "in my cube - keep or cut?" and "new - add or not?"
  * sections (ids are already ordered that way); other views are one list.
  */
-function sectionsFor(view: View, ids: string[], limit: number) {
+function sectionsFor(view: View, ids: string[], limit: number): ListSection[] {
   const shown = ids.slice(0, limit);
-  if (view !== "decisions") return [{ key: "all", title: null as string | null, ids: shown, total: ids.length }];
+  if (view !== "decisions") return [{ key: "all", title: null, ids: shown, total: ids.length }];
   const mineTotal = ids.filter(inMyCube).length;
   return [
     { key: "mine", title: "In your cube — keep or cut?", ids: shown.filter(inMyCube), total: mineTotal },
@@ -1923,6 +2016,7 @@ function StatusPill({ status }: { status?: Status }) {
 }
 
 const Tile = memo(function Tile({
+  entry,
   c,
   src,
   status,
@@ -1933,6 +2027,8 @@ const Tile = memo(function Tile({
   onOpen,
   change,
 }: {
+  /** Its key in the list, when that isn't just the card id. */
+  entry?: string;
   c: ReviewCard;
   src: string | null;
   status?: Status;
@@ -1945,7 +2041,7 @@ const Tile = memo(function Tile({
   change?: CubeChange;
 }) {
   const grade = setGrade(c);
-  const key = change ? changeKey(change) : c.id;
+  const key = entry ?? (change ? changeKey(change) : c.id);
   return (
     <button
       type="button"
@@ -2005,6 +2101,7 @@ const Tile = memo(function Tile({
 });
 
 const Row = memo(function Row({
+  entry,
   c,
   status,
   base,
@@ -2012,18 +2109,21 @@ const Row = memo(function Row({
   selected,
   onOpen,
 }: {
+  /** Its key in the list, when that isn't just the card id. */
+  entry?: string;
   c: ReviewCard;
   status?: Status;
   base?: boolean;
   role?: Role;
   selected: boolean;
-  onOpen: (id: string) => void;
+  onOpen: (key: string) => void;
 }) {
+  const key = entry ?? c.id;
   return (
     <button
       type="button"
-      data-card={c.id}
-      onClick={() => onOpen(c.id)}
+      data-card={key}
+      onClick={() => onOpen(key)}
       className={
         "grid w-full grid-cols-[minmax(0,1fr)_auto] items-center gap-x-3 gap-y-1 px-3 py-2.5 text-left text-sm sm:grid-cols-[minmax(0,2fr)_auto_minmax(0,2fr)_auto] " +
         (selected ? "bg-(--color-accent)/10" : "hover:bg-white/5")
