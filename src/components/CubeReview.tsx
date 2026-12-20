@@ -1112,15 +1112,13 @@ export function CubeReview({ onOpenChecklist }: { onOpenChecklist?: () => void }
             </span>
           </div>
 
-          {view !== "changelog" && (
-            <p className="text-xs text-(--color-text-dim)">
-              Win rates are from{" "}
-              <a href={WIN_RATE_SOURCE} target="_blank" rel="noreferrer" className="text-(--color-accent) hover:underline">
-                17Lands
-              </a>
-              : games in Arena's Powered Cube with the card in hand, against the average card there ({Math.round(WIN_RATE_AVERAGE)}%).
-            </p>
-          )}
+          <p className="text-xs text-(--color-text-dim)">
+            Win rates are from{" "}
+            <a href={WIN_RATE_SOURCE} target="_blank" rel="noreferrer" className="text-(--color-accent) hover:underline">
+              17Lands
+            </a>
+            : games in Arena's Powered Cube with the card in hand, against the average card there ({Math.round(WIN_RATE_AVERAGE)}%).
+          </p>
 
           {view === "changelog" && days.length > 0 ? (
             changeDaysShown(days, closedDates, limit).map((day) => (
@@ -1726,6 +1724,7 @@ const ChangeRow = memo(function ChangeRow({
         <span className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1">
           <MemberDots id={c.id} />
           {change.note && <span className="text-xs text-(--color-text-dim)">{change.note}</span>}
+          <WinRateText w={winRate(c)} className="ml-auto text-xs" wins />
         </span>
       </span>
       {role && <RolePill role={role} />}
@@ -1993,7 +1992,7 @@ const Tile = memo(function Tile({
         </span>
         {!change && <MemberDots id={c.id} />}
       </div>
-      {!change && <WinRateText w={winRate(c)} className="px-0.5 text-[11px]" />}
+      <WinRateText w={winRate(c)} className="px-0.5 text-[11px]" />
       {/* Changelog tiles: the tags get their own line, so the name stays readable. */}
       {change && (
         <div className="mt-0.5 space-y-0.5 px-0.5">
