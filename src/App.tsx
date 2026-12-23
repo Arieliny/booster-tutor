@@ -36,7 +36,7 @@ import { useAuth } from "./lib/auth-context";
 import { useCardDbAutoUpdate } from "./lib/card-db";
 import { AccountMenu } from "./components/AccountMenu";
 import { DeckRandomizer } from "./components/DeckRandomizer";
-import { PlaySwitch } from "./components/PlaySwitch";
+import { JudgeSwitch, PlaySwitch } from "./components/PlaySwitch";
 import { AppShell } from "./components/AppShell";
 import { FlagNotice } from "./components/FlagNotice";
 import { PageHeader } from "./components/PageHeader";
@@ -54,6 +54,7 @@ const CubeReview = lazy(() =>
 const Checklists = lazy(() => import("./components/Checklists").then((m) => ({ default: m.Checklists })));
 const Admin = lazy(() => import("./components/Admin").then((m) => ({ default: m.Admin })));
 const Judge = lazy(() => import("./components/Judge").then((m) => ({ default: m.Judge })));
+const RulesPractice = lazy(() => import("./components/RulesPractice").then((m) => ({ default: m.RulesPractice })));
 const LookUp = lazy(() => import("./components/CubeReview").then((m) => ({ default: m.LookUp })));
 const SetReviewPrint = lazy(() =>
   import("./components/SetReviewPrint").then((m) => ({ default: m.SetReviewPrint })),
@@ -433,9 +434,19 @@ function App() {
           <DeckRandomizer />
         </div>
       ) : tab === "judge" ? (
-        <Suspense fallback={loading("the judge")}>
-          <Judge />
-        </Suspense>
+        <div className="space-y-4">
+          <JudgeSwitch value="judge" onChange={setTab} />
+          <Suspense fallback={loading("the judge")}>
+            <Judge />
+          </Suspense>
+        </div>
+      ) : tab === "practice" ? (
+        <div className="space-y-4">
+          <JudgeSwitch value="practice" onChange={setTab} />
+          <Suspense fallback={loading("rules practice")}>
+            <RulesPractice />
+          </Suspense>
+        </div>
       ) : tab === "lookup" ? (
         <Suspense fallback={loading("card search")}>
           <LookUp key={navCount} />

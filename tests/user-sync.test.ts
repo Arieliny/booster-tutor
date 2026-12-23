@@ -76,6 +76,16 @@ describe("startUserSync", () => {
     expect(us.getSyncStatus().lastSynced).not.toBeNull();
   });
 
+  it("pushes Rules practice progress and merges it from other devices, newest wins", async () => {
+    const PRACTICE = "booster-tutor-rules-practice-v1";
+    seed(PRACTICE, { targets: { t: 100, box: 1 } });
+    const calls = fakeServer({ pull: () => json({ rev: 3, practice: { targets: { t: 50, box: 0 }, sba: { t: 70, box: 2 } } }) });
+    stop = us.startUserSync("u1");
+    await settled();
+    expect(calls.find((c) => c.method === "POST")?.body?.practice).toEqual({ targets: { t: 100, box: 1 } });
+    expect(stored(PRACTICE)).toEqual({ targets: { t: 100, box: 1 }, sba: { t: 70, box: 2 } });
+  });
+
   it("with nothing changed locally, only asks the server what's new (no POST)", async () => {
     const calls = fakeServer();
     stop = us.startUserSync("u1");

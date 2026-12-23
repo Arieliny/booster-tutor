@@ -1,0 +1,182 @@
+{
+  "Archon of Cruelty": {
+    "cost": "{6}{B}{B}",
+    "type": "Creature — Archon 6/6",
+    "text": "Flying\nWhenever this creature enters or attacks, target opponent sacrifices a creature or planeswalker of their choice, discards a card, and loses 3 life. You draw a card and gain 3 life."
+  },
+  "Avacyn, Angel of Horror": {
+    "cost": "{5}{B}{B}{B}",
+    "type": "Legendary Creature — Angel 8/8",
+    "text": "Flying, deathtouch\nWhenever Avacyn or another nontoken creature you control dies, return that card to the battlefield under your control at the beginning of the next end step."
+  },
+  "Barrowgoyf": {
+    "cost": "{2}{B}",
+    "type": "Creature — Lhurgoyf */1+*",
+    "text": "Deathtouch, lifelink\nBarrowgoyf's power is equal to the number of card types among cards in all graveyards and its toughness is equal to that number plus 1.\nWhenever this creature deals combat damage to a player, you may mill that many cards. If you do, you may put a creature card from among them into your hand."
+  },
+  "Brainstorm": {
+    "cost": "{U}",
+    "type": "Instant",
+    "text": "Draw three cards, then put two cards from your hand on top of your library in any order."
+  },
+  "Containment Priest": {
+    "cost": "{1}{W}",
+    "type": "Creature — Human Cleric 2/2",
+    "text": "Flash\nIf a nontoken creature would enter and it wasn't cast, exile it instead."
+  },
+  "Displacer Kitten": {
+    "cost": "{3}{U}",
+    "type": "Creature — Cat Beast 2/2",
+    "text": "Avoidance — Whenever you cast a noncreature spell, exile up to one target nonland permanent you control, then return that card to the battlefield under its owner's control."
+  },
+  "Emrakul, the Aeons Torn": {
+    "cost": "{15}",
+    "type": "Legendary Creature — Eldrazi 15/15",
+    "text": "This spell can't be countered.\nWhen you cast this spell, take an extra turn after this one.\nFlying, protection from spells that are one or more colors, annihilator 6\nWhen Emrakul is put into a graveyard from anywhere, its owner shuffles their graveyard into their library."
+  },
+  "Fatal Push": {
+    "cost": "{B}",
+    "type": "Instant",
+    "text": "Destroy target creature if it has mana value 2 or less.\nRevolt — Destroy that creature if it has mana value 4 or less instead if a permanent left the battlefield under your control this turn."
+  },
+  "Flooded Strand": {
+    "cost": "",
+    "type": "Land",
+    "text": "{T}, Pay 1 life, Sacrifice this land: Search your library for a Plains or Island card, put it onto the battlefield, then shuffle."
+  },
+  "Force of Will": {
+    "cost": "{3}{U}{U}",
+    "type": "Instant",
+    "text": "You may pay 1 life and exile a blue card from your hand rather than pay this spell's mana cost.\nCounter target spell."
+  },
+  "Fury": {
+    "cost": "{3}{R}{R}",
+    "type": "Creature — Elemental Incarnation 3/3",
+    "text": "Double strike\nWhen this creature enters, it deals 4 damage divided as you choose among any number of target creatures and/or planeswalkers.\nEvoke—Exile a red card from your hand."
+  },
+  "Goryo's Vengeance": {
+    "cost": "{1}{B}",
+    "type": "Instant — Arcane",
+    "text": "Return target legendary creature card from your graveyard to the battlefield. That creature gains haste. Exile it at the beginning of the next end step.\nSplice onto Arcane {2}{B} (As you cast an Arcane spell, you may reveal this card from your hand and pay its splice cost. If you do, add this card's effects to that spell.)"
+  },
+  "Grief": {
+    "cost": "{2}{B}{B}",
+    "type": "Creature — Elemental Incarnation 3/2",
+    "text": "Menace\nWhen this creature enters, target opponent reveals their hand. You choose a nonland card from it. That player discards that card.\nEvoke—Exile a black card from your hand."
+  },
+  "Griselbrand": {
+    "cost": "{4}{B}{B}{B}{B}",
+    "type": "Legendary Creature — Demon 7/7",
+    "text": "Flying, lifelink\nPay 7 life: Draw seven cards."
+  },
+  "Hullbreacher": {
+    "cost": "{2}{U}",
+    "type": "Creature — Merfolk Pirate 3/2",
+    "text": "Flash\nIf an opponent would draw a card except the first one they draw in each of their draw steps, instead you create a Treasure token. (It's an artifact with \"{T}, Sacrifice this token: Add one mana of any color.\")"
+  },
+  "Lightning Bolt": {
+    "cost": "{R}",
+    "type": "Instant",
+    "text": "Lightning Bolt deals 3 damage to any target."
+  },
+  "Mana Drain": {
+    "cost": "{U}{U}",
+    "type": "Instant",
+    "text": "Counter target spell. At the beginning of your next main phase, add an amount of {C} equal to that spell's mana value."
+  },
+  "Mother of Runes": {
+    "cost": "{W}",
+    "type": "Creature — Human Cleric 1/1",
+    "text": "{T}: Target creature you control gains protection from the color of your choice until end of turn."
+  },
+  "Oath of Druids": {
+    "cost": "{1}{G}",
+    "type": "Enchantment",
+    "text": "At the beginning of each player's upkeep, that player chooses target player who controls more creatures than they do and is their opponent. The first player may reveal cards from the top of their library until they reveal a creature card. If the first player does, that player puts that card onto the battlefield and all other cards revealed this way into their graveyard."
+  },
+  "Orcish Bowmasters": {
+    "cost": "{1}{B}",
+    "type": "Creature — Orc Archer 1/1",
+    "text": "Flash\nWhen this creature enters and whenever an opponent draws a card except the first one they draw in each of their draw steps, this creature deals 1 damage to any target. Then amass Orcs 1."
+  },
+  "Parallax Wave": {
+    "cost": "{2}{W}{W}",
+    "type": "Enchantment",
+    "text": "Fading 5 (This enchantment enters with five fade counters on it. At the beginning of your upkeep, remove a fade counter from it. If you can't, sacrifice it.)\nRemove a fade counter from this enchantment: Exile target creature.\nWhen this enchantment leaves the battlefield, each player returns to the battlefield all cards they own exiled with it."
+  },
+  "Phyrexian Metamorph": {
+    "cost": "{3}{U/P}",
+    "type": "Artifact Creature — Phyrexian Shapeshifter 0/0",
+    "text": "({U/P} can be paid with either {U} or 2 life.)\nYou may have this creature enter as a copy of any artifact or creature on the battlefield, except it's an artifact in addition to its other types."
+  },
+  "Ragavan, Nimble Pilferer": {
+    "cost": "{R}",
+    "type": "Legendary Creature — Monkey Pirate 2/1",
+    "text": "Whenever Ragavan deals combat damage to a player, create a Treasure token and exile the top card of that player's library. Until end of turn, you may cast that card.\nDash {1}{R} (You may cast this spell for its dash cost. If you do, it gains haste, and it's returned from the battlefield to its owner's hand at the beginning of the next end step.)"
+  },
+  "Reanimate": {
+    "cost": "{B}",
+    "type": "Sorcery",
+    "text": "Put target creature card from a graveyard onto the battlefield under your control. You lose life equal to that card's mana value."
+  },
+  "Sheoldred, the Apocalypse": {
+    "cost": "{2}{B}{B}",
+    "type": "Legendary Creature — Phyrexian Praetor 4/5",
+    "text": "Deathtouch\nWhenever you draw a card, you gain 2 life.\nWhenever an opponent draws a card, they lose 2 life."
+  },
+  "Show and Tell": {
+    "cost": "{2}{U}",
+    "type": "Sorcery",
+    "text": "Each player may put an artifact, creature, enchantment, or land card from their hand onto the battlefield."
+  },
+  "Snapcaster Mage": {
+    "cost": "{1}{U}",
+    "type": "Creature — Human Wizard 2/1",
+    "text": "Flash\nWhen this creature enters, target instant or sorcery card in your graveyard gains flashback until end of turn. The flashback cost is equal to its mana cost. (You may cast that card from your graveyard for its flashback cost. Then exile it.)"
+  },
+  "Sneak Attack": {
+    "cost": "{3}{R}",
+    "type": "Enchantment",
+    "text": "{R}: You may put a creature card from your hand onto the battlefield. That creature gains haste. Sacrifice the creature at the beginning of the next end step."
+  },
+  "Subtlety": {
+    "cost": "{2}{U}{U}",
+    "type": "Creature — Elemental Incarnation 3/3",
+    "text": "Flash\nFlying\nWhen this creature enters, choose up to one target creature spell or planeswalker spell. Its owner puts it on their choice of the top or bottom of their library.\nEvoke—Exile a blue card from your hand."
+  },
+  "Swords to Plowshares": {
+    "cost": "{W}",
+    "type": "Instant",
+    "text": "Exile target creature. Its controller gains life equal to its power."
+  },
+  "Thalia, Guardian of Thraben": {
+    "cost": "{1}{W}",
+    "type": "Legendary Creature — Human Soldier 2/1",
+    "text": "First strike\nNoncreature spells cost {1} more to cast."
+  },
+  "Thassa's Oracle": {
+    "cost": "{U}{U}",
+    "type": "Creature — Merfolk Wizard 1/3",
+    "text": "When this creature enters, look at the top X cards of your library, where X is your devotion to blue. Put up to one of them on top of your library and the rest on the bottom of your library in a random order. If X is greater than or equal to the number of cards in your library, you win the game. (Each {U} in the mana costs of permanents you control counts toward your devotion to blue.)"
+  },
+  "Unholy Heat": {
+    "cost": "{R}",
+    "type": "Instant",
+    "text": "Unholy Heat deals 2 damage to target creature or planeswalker.\nDelirium — Unholy Heat deals 6 damage instead if there are four or more card types among cards in your graveyard."
+  },
+  "Vengevine": {
+    "cost": "{2}{G}{G}",
+    "type": "Creature — Elemental 4/3",
+    "text": "Haste\nWhenever you cast a spell, if it's the second creature spell you cast this turn, you may return this card from your graveyard to the battlefield."
+  },
+  "Walking Ballista": {
+    "cost": "{X}{X}",
+    "type": "Artifact Creature — Construct 0/0",
+    "text": "This creature enters with X +1/+1 counters on it.\n{4}: Put a +1/+1 counter on this creature.\nRemove a +1/+1 counter from this creature: It deals 1 damage to any target."
+  },
+  "Wheel of Fortune": {
+    "cost": "{2}{R}",
+    "type": "Sorcery",
+    "text": "Each player discards their hand, then draws seven cards."
+  }
+}

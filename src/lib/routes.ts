@@ -12,7 +12,7 @@
 
 import { can, type Me } from "./auth";
 
-export type Tab = "packs" | "decks" | "inventory" | "review" | "reviewPrint" | "cubeReview" | "lookup" | "judge" | "admin";
+export type Tab = "packs" | "decks" | "inventory" | "review" | "reviewPrint" | "cubeReview" | "lookup" | "judge" | "practice" | "admin";
 
 export const TAB_PATHS: Record<Tab, string> = {
   packs: "/",
@@ -27,6 +27,8 @@ export const TAB_PATHS: Record<Tab, string> = {
   cubeReview: "/my-cube",
   lookup: "/look-up",
   judge: "/judge",
+  // Rules practice: the Judge section's other screen (Ask | Practice).
+  practice: "/judge/practice",
 };
 
 /** Paths from before the redesign, so old bookmarks still land. */
@@ -150,7 +152,7 @@ export const SECTIONS: { id: Section; label: string; tabs: Tab[] }[] = [
   // The collection checklist (Inventory) opens from My cube's home page.
   { id: "myCube", label: "My cube", tabs: ["cubeReview", "inventory"] },
   { id: "lookup", label: "Look up", tabs: ["lookup"] },
-  { id: "judge", label: "Judge", tabs: ["judge"] },
+  { id: "judge", label: "Judge", tabs: ["judge", "practice"] },
   { id: "grades", label: "Set grades", tabs: ["review", "reviewPrint"] },
 ];
 
@@ -166,6 +168,7 @@ export const TAB_TITLES: Record<Tab, string> = {
   cubeReview: "My cube",
   lookup: "Look up",
   judge: "Judge",
+  practice: "Judge",
   review: "Set grades",
   reviewPrint: "Set grades",
   admin: "People and access",
@@ -187,7 +190,7 @@ export function tabAllowed(tab: Tab, me: Me): boolean {
   if (me.role === "owner") return true;
   if (tab === "packs" || tab === "decks") return can(me, "play");
   if (tab === "review" || tab === "reviewPrint") return can(me, "setReview");
-  if (tab === "judge") return can(me, "judge");
+  if (tab === "judge" || tab === "practice") return can(me, "judge");
   return false;
 }
 

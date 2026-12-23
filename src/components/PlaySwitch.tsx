@@ -1,12 +1,47 @@
 /** Top of Play: opening packs, or dealing decks. */
 export function PlaySwitch({ value, onChange }: { value: "packs" | "decks"; onChange: (v: "packs" | "decks") => void }) {
-  const options: ["packs" | "decks", string][] = [
-    ["packs", "Packs"],
-    ["decks", "Decks"],
-  ];
   return (
-    <div role="tablist" aria-label="Play" className="flex rounded-lg border border-(--color-border) bg-(--color-bg-elev) p-0.5">
-      {options.map(([v, label]) => (
+    <ModeSwitch
+      label="Play"
+      value={value}
+      onChange={onChange}
+      options={[
+        ["packs", "Packs"],
+        ["decks", "Decks"],
+      ]}
+    />
+  );
+}
+
+/** Top of Judge: asking the judge, or practicing the rules. */
+export function JudgeSwitch({ value, onChange }: { value: "judge" | "practice"; onChange: (v: "judge" | "practice") => void }) {
+  return (
+    <ModeSwitch
+      label="Judge"
+      value={value}
+      onChange={onChange}
+      options={[
+        ["judge", "Ask"],
+        ["practice", "Practice"],
+      ]}
+    />
+  );
+}
+
+function ModeSwitch<T extends string>({
+  label,
+  value,
+  onChange,
+  options,
+}: {
+  label: string;
+  value: T;
+  onChange: (v: T) => void;
+  options: [T, string][];
+}) {
+  return (
+    <div role="tablist" aria-label={label} className="flex rounded-lg border border-(--color-border) bg-(--color-bg-elev) p-0.5">
+      {options.map(([v, text]) => (
         <button
           key={v}
           type="button"
@@ -18,7 +53,7 @@ export function PlaySwitch({ value, onChange }: { value: "packs" | "decks"; onCh
             (value === v ? "bg-(--color-accent) font-medium text-black" : "text-(--color-text-dim) hover:text-(--color-text)")
           }
         >
-          {label}
+          {text}
         </button>
       ))}
     </div>
