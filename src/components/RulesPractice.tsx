@@ -3,41 +3,47 @@ import { flagRuling } from "../lib/judge";
 import {
   CARD_TEXT,
   CHECKED_AGAINST,
-  CONCEPTS,
   QUESTIONS,
-  STATUS_LABEL,
+  TIER_NAME,
   addRetest,
-  buildSet,
+  buildLevelSet,
+  buildPlacement,
+  buildReview,
   conceptById,
-  conceptStatus,
+  courseState,
   dayKey,
-  describeSet,
+  levelState,
+  loadMarks,
   loadProgress,
   loadSession,
+  markAfterAnswer,
+  markAfterPlacement,
   newSession,
+  nextUp,
+  openTier,
   pickQuestion,
+  placementResult,
   questionById,
   recordAnswer,
+  reviewConcepts,
   saveConceptProgress,
   saveSession,
+  saveUnitMark,
+  unitById,
+  unitOf,
+  type LevelState,
+  type Marks,
   type Progress,
   type Question,
   type Session,
-  type Status,
+  type Tier,
+  type UnitState,
 } from "../lib/rules-practice";
 import { REMOTE_CHANGE_EVENT } from "../lib/user-sync";
 import { Icon } from "./Icon";
 import { Pip } from "./ManaCost";
 
 const LETTERS = "ABCD";
-
-const STATUS_TONE: Record<Status, string> = {
-  new: "border-(--color-border) text-(--color-text-dim)",
-  retest: "border-red-500/60 bg-red-500/15 text-red-200",
-  due: "border-amber-500/60 bg-amber-500/15 text-amber-200",
-  learning: "border-(--color-accent)/50 bg-(--color-accent)/10 text-(--color-accent-bright)",
-  solid: "border-emerald-500/60 bg-emerald-500/15 text-emerald-200",
-};
 
 /** Text with {U}, {X}, {T} drawn as mana symbols. */
 function Rich({ text }: { text: string }) {
@@ -55,44 +61,67 @@ function plural(n: number, one: string, many = `${one}s`) {
   return `${n} ${n === 1 ? one : many}`;
 }
 
-/** "1 retest, 2 reviews and 2 new" */
-function setSummary(ids: string[], progress: Progress, today: string): string {
-  const d = describeSet(ids, progress, today);
-  const parts = [
-    d.retest ? plural(d.retest, "retest") : "",
-    d.review ? plural(d.review, "review") : "",
-    d.fresh ? `${d.fresh} new` : "",
-  ].filter(Boolean);
-  return parts.length > 1 ? `${parts.slice(0, -1).join(", ")} and ${parts[parts.length - 1]}` : (parts[0] ?? "");
+/** "A", "A and B", "A, B and C" */
+function listed(names: string[]): string {
+  return names.length > 1 ? `${names.slice(0, -1).join(", ")} and ${names[names.length - 1]}` : (names[0] ?? "");
 }
 
+/** "Triggers · Basics", "Review", "Test out · Triggers" */
+function sessionTitle(s: Session): string {
+  const unit = s.unit ? unitById(s.unit)?.name : undefined;
+  if (s.kind === "level" && unit && s.tier) return `${unit} · ${TIER_NAME[s.tier]}`;
+  if (s.kind === "placement" && unit) return `Test out · ${unit}`;
+  return "Review";
+}
+
+/** "2 of 4 right", or "Not started" */
+function levelCount(l: LevelState): string {
+  return l.answered ? `${l.right} of ${l.need} right` : "Not started";
+}
+
+const PRIMARY = "bg-(--color-accent) font-semibold text-(--color-accent-ink) hover:bg-(--color-accent-bright)";
+const SECONDARY = "border border-(--color-border) font-semibold text-(--color-text-dim) hover:bg-white/5";
+
 /**
- * Rules practice: a few game situations a day, built from cube cards. Miss one
- * and "Try one like it" asks another question on the same rule idea; the idea
- * also comes back first in the next set until it's answered right.
+ * Rules practice: a course from basic to advanced. Units (Stack ... Layers)
+ * each have levels; a level is a pool of checked questions built from cube
+ * cards. Miss one and "Try one like it" asks another question on the same
+ * rule idea; the idea also comes back in Review until it's answered right.
  */
 export function RulesPractice() {
   const today = dayKey();
   const [progress, setProgress] = useState<Progress>(loadProgress);
+  const [marks, setMarks] = useState<Marks>(loadMarks);
   const [session, setSession] = useState<Session | null>(() => {
     const s = loadSession();
     return s && s.day === today ? s : null;
   });
-  // The rule ideas list, or the set in progress.
+  // The course, or the set in progress.
   const [inSet, setInSet] = useState(() => !!session && session.i < session.queue.length);
 
   useEffect(() => saveSession(session), [session]);
   // Another device answered something: pick up its progress.
   useEffect(() => {
-    const reload = () => setProgress(loadProgress());
+    const reload = () => {
+      setProgress(loadProgress());
+      setMarks(loadMarks());
+    };
     window.addEventListener(REMOTE_CHANGE_EVENT, reload);
     return () => window.removeEventListener(REMOTE_CHANGE_EVENT, reload);
   }, []);
 
+  const course = useMemo(() => courseState(progress, marks), [progress, marks]);
+
   const start = (s: Session) => {
+    if (!s.queue.length) return;
     setSession(s);
     setInSet(true);
     window.scrollTo(0, 0);
+  };
+  const starters = {
+    level: (unit: string, tier: Tier) => start(newSession("level", buildLevelSet(unit, tier, progress), today, { unit, tier })),
+    review: () => start(newSession("review", buildReview(progress, marks, today), today)),
+    placement: (unit: string) => start(newSession("placement", buildPlacement(unit, progress, marks), today, { unit })),
   };
 
   if (inSet && session) {
@@ -100,16 +129,26 @@ export function RulesPractice() {
       <PracticeSet
         session={session}
         progress={progress}
-        today={today}
+        marks={marks}
+        course={course}
         onChange={setSession}
-        onAnswer={(q, correct) => {
-          const entry = recordAnswer(progress[q.concept], q.id, correct, today, Date.now());
-          setProgress(saveConceptProgress(q.concept, entry));
+        onAnswer={(q, correct, after) => {
+          const now = Date.now();
+          const entry = recordAnswer(progress[q.concept], q.id, correct, today, now);
+          saveConceptProgress(q.concept, entry);
+          const nextProgress = { ...progress, [q.concept]: entry };
+          let nextMarks = marks;
+          const remember = (unit: string, mark: ReturnType<typeof markAfterAnswer>) => {
+            if (!mark) return;
+            saveUnitMark(unit, mark);
+            nextMarks = { ...nextMarks, [unit]: mark };
+          };
+          if (after.unit) remember(after.unit, markAfterPlacement(after, nextMarks, now));
+          remember(unitOf(q), markAfterAnswer(unitOf(q), nextProgress, nextMarks, now));
+          setProgress(nextProgress);
+          setMarks(nextMarks);
         }}
-        onMore={() => {
-          const queue = buildSet(progress, today, 5, new Set(session.queue));
-          if (queue.length) start(newSession("more", queue, today));
-        }}
+        starters={starters}
         onExit={() => {
           setInSet(false);
           window.scrollTo(0, 0);
@@ -119,11 +158,13 @@ export function RulesPractice() {
   }
 
   return (
-    <PracticeHome
+    <Course
+      course={course}
       progress={progress}
+      marks={marks}
       session={session}
       today={today}
-      onStart={(queue, kind) => start(newSession(kind, queue, today))}
+      starters={starters}
       onResume={() => {
         setInSet(true);
         window.scrollTo(0, 0);
@@ -132,138 +173,233 @@ export function RulesPractice() {
   );
 }
 
-// ---------------------------------------------------------------- the rule ideas list
+interface Starters {
+  level: (unit: string, tier: Tier) => void;
+  review: () => void;
+  placement: (unit: string) => void;
+}
 
-function PracticeHome({
+// ---------------------------------------------------------------- the course
+
+function Course({
+  course,
   progress,
+  marks,
   session,
   today,
-  onStart,
+  starters,
   onResume,
 }: {
+  course: UnitState[];
   progress: Progress;
+  marks: Marks;
   session: Session | null;
   today: string;
-  onStart: (queue: string[], kind: Session["kind"]) => void;
+  starters: Starters;
   onResume: () => void;
 }) {
-  const daily = useMemo(() => buildSet(progress, today), [progress, today]);
   const unfinished = session && session.i < session.queue.length ? session : null;
-  const finished = session && session.i >= session.queue.length ? session : null;
-  const finishedScore = finished ? finished.queue.filter((id) => finished.picks[id] === questionById(id)?.a).length : 0;
+  const next = nextUp(course, progress);
+  const nextLevel = next ? course.find((u) => u.unit.id === next.unit.id)!.levels[next.tier - 1] : null;
+  const due = reviewConcepts(progress, today).length;
   const [open, setOpen] = useState<string | null>(null);
 
   return (
-    <div className="space-y-5">
-      <section className="rounded-xl border border-(--color-border) bg-(--color-bg-elev) p-4">
-        <h2 className="text-lg font-semibold text-(--color-text)">Rules practice</h2>
+    <div className="space-y-3">
+      <section className="flex items-center gap-3 rounded-xl border border-(--color-border) bg-(--color-bg-elev) p-3.5">
         {unfinished ? (
           <>
-            <p className="mt-1 text-sm text-(--color-text-dim)">
-              You're on question {unfinished.i + 1} of {unfinished.queue.length}.
-            </p>
-            <button
-              type="button"
-              onClick={onResume}
-              className="mt-3 min-h-11 w-full rounded-lg bg-(--color-accent) px-4 font-medium text-(--color-accent-ink) hover:bg-(--color-accent-bright)"
-            >
+            <div className="min-w-0 flex-1">
+              <h2 className="font-semibold text-(--color-text)">{sessionTitle(unfinished)}</h2>
+              <p className="text-sm text-(--color-text-dim)">
+                You're on question {unfinished.i + 1} of {unfinished.queue.length}.
+              </p>
+            </div>
+            <button type="button" onClick={onResume} className={"min-h-11 shrink-0 rounded-lg px-4 " + PRIMARY}>
               Carry on
             </button>
           </>
-        ) : finished ? (
+        ) : next && nextLevel ? (
           <>
-            <p className="mt-1 text-sm text-(--color-text-dim)">
-              Done for today: {finishedScore} of {finished.queue.length} right.
-              {daily.length > 0 && ` Up next: ${setSummary(daily, progress, today)}.`}
-            </p>
-            {daily.length > 0 && (
-              <button
-                type="button"
-                onClick={() => onStart(buildSet(progress, today, 5, new Set(finished.queue)), "more")}
-                className="mt-3 min-h-11 w-full rounded-lg border border-(--color-accent)/60 px-4 font-medium text-(--color-accent-bright) hover:bg-(--color-accent)/10"
-              >
-                5 more
-              </button>
-            )}
-          </>
-        ) : (
-          <>
-            <p className="mt-1 text-sm text-(--color-text-dim)">
-              {daily.length} questions from your cube's cards: {setSummary(daily, progress, today)}.
-            </p>
-            <button
-              type="button"
-              onClick={() => onStart(daily, "daily")}
-              disabled={!daily.length}
-              className="mt-3 min-h-11 w-full rounded-lg bg-(--color-accent) px-4 font-medium text-(--color-accent-ink) hover:bg-(--color-accent-bright) disabled:opacity-50"
-            >
-              Start today's {daily.length}
+            <div className="min-w-0 flex-1">
+              <h2 className="font-semibold text-(--color-text)">
+                {nextLevel.answered || next.tier > 1 ? "Keep going" : "Start"}: {next.unit.name}
+              </h2>
+              <p className="text-sm text-(--color-text-dim)">
+                Level {next.tier}, {TIER_NAME[next.tier]} · {levelCount(nextLevel)}
+              </p>
+            </div>
+            <button type="button" onClick={() => starters.level(next.unit.id, next.tier)} className={"min-h-11 shrink-0 rounded-lg px-5 " + PRIMARY}>
+              Go
             </button>
           </>
+        ) : (
+          <div className="min-w-0 flex-1">
+            <h2 className="font-semibold text-(--color-text)">You've passed every level that has questions</h2>
+            <p className="text-sm text-(--color-text-dim)">More are on the way. Until then, Review keeps what you know fresh.</p>
+          </div>
         )}
-        <p className="mt-3 text-xs text-(--color-text-dim)">
-          Each question tests one rule idea. Miss one and you can try another on the same idea straight away; it also comes back
-          first next time, until you get it right. Ideas you know come back less and less often.
-        </p>
       </section>
 
+      {due > 0 && (
+        <button
+          type="button"
+          onClick={starters.review}
+          className="flex min-h-12 w-full items-center gap-3 rounded-xl border border-(--color-border) bg-(--color-bg-elev) px-3.5 text-left hover:bg-white/5"
+        >
+          <span className="flex-1 text-sm text-(--color-text-dim)">Review: {plural(due, "idea")} due today</span>
+          <span className="text-sm font-semibold text-(--color-accent-bright)">Review</span>
+        </button>
+      )}
+
       <section>
-        <h3 className="mb-2 text-sm font-semibold text-(--color-text-dim)">Rule ideas</h3>
-        <ul className="divide-y divide-(--color-border) overflow-hidden rounded-xl border border-(--color-border)">
-          {CONCEPTS.map((c) => {
-            const p = progress[c.id];
-            const status = conceptStatus(p, today);
-            const total = QUESTIONS.filter((q) => q.concept === c.id).length;
-            const seen = p ? Object.keys(p.seen).length : 0;
-            const expanded = open === c.id;
-            return (
-              <li key={c.id} className="bg-(--color-bg-elev)">
-                <button
-                  type="button"
-                  onClick={() => setOpen(expanded ? null : c.id)}
-                  aria-expanded={expanded}
-                  className="flex min-h-12 w-full items-center gap-3 px-3 py-2 text-left hover:bg-white/5"
-                >
-                  <span className="min-w-0 flex-1">
-                    <span className="block text-sm text-(--color-text)">{c.name}</span>
-                    <span className="block text-xs text-(--color-text-dim)">
-                      {seen} of {total} questions done
-                    </span>
-                  </span>
-                  <span className={"shrink-0 rounded-full border px-2 py-0.5 text-xs " + STATUS_TONE[status]}>{STATUS_LABEL[status]}</span>
-                  <Icon name="chevron" className={"h-4 w-4 shrink-0 text-(--color-text-dim) transition-transform " + (expanded ? "rotate-90" : "")} />
-                </button>
-                {expanded && (
-                  <div className="space-y-3 px-3 pb-3">
-                    {p ? (
-                      <p className="text-sm text-(--color-text-dim)">{c.lesson}</p>
-                    ) : (
-                      <p className="text-sm text-(--color-text-dim)">Not tried yet. The idea is explained after your first answer.</p>
-                    )}
-                    <button
-                      type="button"
-                      onClick={() => {
-                        const queue: string[] = [];
-                        for (let q = pickQuestion(c.id, progress); q && queue.length < 3; q = pickQuestion(c.id, progress, new Set(queue))) {
-                          queue.push(q.id);
-                        }
-                        onStart(queue, "topic");
-                      }}
-                      className="min-h-10 rounded-lg border border-(--color-border) px-3 text-sm text-(--color-text) hover:bg-white/5"
-                    >
-                      Practice this idea
-                    </button>
-                  </div>
-                )}
-              </li>
-            );
-          })}
+        <h3 className="mt-5 mb-2 text-xs font-semibold tracking-wider text-(--color-text-dim) uppercase">Course</h3>
+        <ul className="space-y-2">
+          {course.map((u, k) => (
+            <UnitRow
+              key={u.unit.id}
+              u={u}
+              number={k + 1}
+              now={!unfinished && next?.unit.id === u.unit.id}
+              expanded={open === u.unit.id}
+              onToggle={() => setOpen(open === u.unit.id ? null : u.unit.id)}
+              testOut={u.locked || u.current === null ? 0 : buildPlacement(u.unit.id, progress, marks).length}
+              starters={starters}
+            />
+          ))}
         </ul>
         <p className="mt-3 text-xs text-(--color-text-dim)">
-          {QUESTIONS.length} questions, each checked against the {CHECKED_AGAINST}.
+          {QUESTIONS.length} questions built from your cube's cards, each checked against the {CHECKED_AGAINST}. Miss one and its idea comes back
+          in Review until you get it right.
         </p>
       </section>
     </div>
+  );
+}
+
+function UnitRow({
+  u,
+  number,
+  now,
+  expanded,
+  onToggle,
+  testOut,
+  starters,
+}: {
+  u: UnitState;
+  number: number;
+  /** The unit "Keep going" points at. */
+  now: boolean;
+  expanded: boolean;
+  onToggle: () => void;
+  /** Questions a "Test out" would ask; 0 = not on offer. */
+  testOut: number;
+  starters: Starters;
+}) {
+  const withQuestions = u.levels.filter((l) => l.total > 0).length;
+  const complete = !u.locked && u.current === null && u.reached > 0;
+  const level = u.current ? u.levels[u.current - 1] : null;
+  const label = u.locked
+    ? `Opens after the Basics of ${listed(u.waitingOn.map((w) => w.name))}`
+    : complete
+      ? u.reached === 4
+        ? "All 4 levels passed"
+        : `${plural(u.reached, "level")} passed · more questions coming`
+      : !level
+        ? "Questions coming"
+        : !u.started && u.reached === 0
+          ? "Not started"
+          : `Level ${level.tier}: ${TIER_NAME[level.tier]} · ${levelCount(level)}`;
+
+  return (
+    <li className={"overflow-hidden rounded-xl border bg-(--color-bg-elev) " + (now ? "border-(--color-accent)" : "border-(--color-border)")}>
+      <button type="button" onClick={onToggle} aria-expanded={expanded} className="flex min-h-14 w-full items-center gap-3 p-3 text-left hover:bg-white/5">
+        <span
+          className={
+            "grid h-9 w-9 shrink-0 place-items-center rounded-full text-sm font-bold " +
+            (complete
+              ? "bg-(--color-accent) text-(--color-accent-ink)"
+              : now
+                ? "border-2 border-(--color-accent) text-(--color-accent-bright)"
+                : "border-2 border-(--color-border) text-(--color-text-dim)") +
+            (u.locked ? " opacity-50" : "")
+          }
+        >
+          {complete ? <Icon name="check" className="h-4 w-4" /> : number}
+        </span>
+        <span className={"min-w-0 flex-1 " + (u.locked ? "opacity-50" : "")}>
+          <span className="block font-semibold text-(--color-text)">{u.unit.name}</span>
+          <span className="block text-xs text-(--color-text-dim)">{label}</span>
+          <span className="mt-1.5 flex gap-1" aria-hidden="true">
+            {u.levels.map((l) => (
+              <span key={l.tier} className="h-1.5 flex-1 overflow-hidden rounded-full bg-(--color-border)">
+                <span
+                  className="block h-full rounded-full bg-(--color-accent)"
+                  style={{ width: `${l.passed ? 100 : l.need ? Math.round((l.right / l.need) * 100) : 0}%` }}
+                />
+              </span>
+            ))}
+          </span>
+        </span>
+        <Icon name="chevron" className={"h-4 w-4 shrink-0 text-(--color-text-dim) transition-transform " + (expanded ? "rotate-90" : "")} />
+      </button>
+
+      {expanded && (
+        <div className="space-y-2 border-t border-(--color-border) px-3 py-3">
+          {u.locked ? (
+            <p className="text-sm text-(--color-text-dim)">
+              This unit builds on {listed(u.waitingOn.map((w) => w.name))}. Pass the Basics there, or use Test out there, and it opens.
+            </p>
+          ) : (
+            <>
+              <ul className="space-y-1.5">
+                {u.levels.map((l) => {
+                  const isCurrent = l.tier === u.current;
+                  return (
+                    <li key={l.tier} className="flex min-h-11 items-center gap-3">
+                      <span className="min-w-0 flex-1">
+                        <span className={"block text-sm " + (l.total ? "text-(--color-text)" : "text-(--color-text-dim)")}>
+                          {l.tier}. {TIER_NAME[l.tier]}
+                        </span>
+                        <span className="block text-xs text-(--color-text-dim)">
+                          {!l.total
+                            ? "Questions coming"
+                            : l.passed
+                              ? "Passed"
+                              : isCurrent
+                                ? levelCount(l)
+                                : `Opens after level ${l.tier - 1}`}
+                        </span>
+                      </span>
+                      {l.total > 0 && (l.passed || isCurrent) && (
+                        <button
+                          type="button"
+                          onClick={() => starters.level(u.unit.id, l.tier)}
+                          className={"min-h-10 shrink-0 rounded-lg px-3.5 text-sm " + (isCurrent ? PRIMARY : SECONDARY)}
+                        >
+                          {l.passed ? "Practice again" : l.answered ? "Continue" : "Start"}
+                        </button>
+                      )}
+                    </li>
+                  );
+                })}
+              </ul>
+              {testOut > 0 && (
+                <div className="flex items-center gap-3 border-t border-(--color-border) pt-2.5">
+                  <p className="min-w-0 flex-1 text-xs text-(--color-text-dim)">
+                    Know this already? Answer {plural(testOut, "question")}: each level you get all right is passed.
+                  </p>
+                  <button type="button" onClick={() => starters.placement(u.unit.id)} className={"min-h-10 shrink-0 rounded-lg px-3.5 text-sm " + SECONDARY}>
+                    Test out
+                  </button>
+                </div>
+              )}
+              {withQuestions < 4 && <p className="text-xs text-(--color-text-dim)">Levels without questions yet fill in as more are written and checked.</p>}
+            </>
+          )}
+        </div>
+      )}
+    </li>
   );
 }
 
@@ -272,18 +408,21 @@ function PracticeHome({
 function PracticeSet({
   session,
   progress,
-  today,
+  marks,
+  course,
   onChange,
   onAnswer,
-  onMore,
+  starters,
   onExit,
 }: {
   session: Session;
   progress: Progress;
-  today: string;
+  marks: Marks;
+  course: UnitState[];
   onChange: (s: Session) => void;
-  onAnswer: (q: Question, correct: boolean) => void;
-  onMore: () => void;
+  /** `after` is the session with this answer in it. */
+  onAnswer: (q: Question, correct: boolean, after: Session) => void;
+  starters: Starters;
   onExit: () => void;
 }) {
   const { queue, i } = session;
@@ -292,19 +431,25 @@ function PracticeSet({
     onChange(next);
     window.scrollTo(0, 0);
   };
+  /** The highest level "Try one like it" may draw from, for a question's unit. */
+  const likeTier = (q: Question): Tier => {
+    const u = course.find((x) => x.unit.id === unitOf(q));
+    return Math.max(q.tier, u ? openTier(u) : 1) as Tier;
+  };
 
   return (
     <div className="space-y-4">
-      <div className="flex items-center gap-1">
+      <div className="flex items-center gap-2">
         <button
           type="button"
           onClick={onExit}
-          className="-ml-2 flex min-h-10 items-center gap-1 rounded-lg px-2 text-sm text-(--color-text-dim) hover:bg-white/5 hover:text-(--color-text)"
+          className="-ml-2 flex min-h-10 shrink-0 items-center gap-1 rounded-lg px-2 text-sm text-(--color-text-dim) hover:bg-white/5 hover:text-(--color-text)"
         >
           <Icon name="back" className="h-4 w-4" />
-          Rule ideas
+          Course
         </button>
-        <span className="ml-auto text-sm text-(--color-text-dim) tabular-nums">{done ? "Done" : `${i + 1} of ${queue.length}`}</span>
+        <span className="min-w-0 flex-1 truncate text-center text-sm font-semibold text-(--color-text)">{sessionTitle(session)}</span>
+        <span className="shrink-0 text-sm text-(--color-text-dim) tabular-nums">{done ? "Done" : `${i + 1} of ${queue.length}`}</span>
       </div>
 
       <div className="flex gap-1.5" aria-label="Questions">
@@ -325,21 +470,26 @@ function PracticeSet({
       </div>
 
       {done ? (
-        <SetResults session={session} progress={progress} today={today} onChange={go} onMore={onMore} onExit={onExit} />
+        <SetResults session={session} progress={progress} marks={marks} course={course} likeTier={likeTier} onChange={go} starters={starters} onExit={onExit} />
       ) : (
         <QuestionView
           key={queue[i]}
           q={questionById(queue[i])!}
           session={session}
           progress={progress}
+          likeTier={likeTier}
           onPick={(q, k) => {
             if (session.picks[q.id] !== undefined) return;
-            onAnswer(q, k === q.a);
-            onChange({ ...session, picks: { ...session.picks, [q.id]: k } });
+            const correct = k === q.a;
+            let after: Session = { ...session, picks: { ...session.picks, [q.id]: k } };
+            // A miss ends a "Test out": the levels above it can't be passed any more.
+            if (session.kind === "placement" && !correct) after = { ...after, queue: queue.slice(0, i + 1) };
+            onAnswer(q, correct, after);
+            onChange(after);
           }}
           onNext={() => go({ ...session, i: i + 1 })}
           onTryLike={(q) => {
-            const next = addRetest(session, q.id, progress);
+            const next = addRetest(session, q.id, progress, likeTier(q));
             go({ ...next, i: next.queue.indexOf(q.id) + 1 });
           }}
         />
@@ -352,6 +502,7 @@ function QuestionView({
   q,
   session,
   progress,
+  likeTier,
   onPick,
   onNext,
   onTryLike,
@@ -359,6 +510,7 @@ function QuestionView({
   q: Question;
   session: Session;
   progress: Progress;
+  likeTier: (q: Question) => Tier;
   onPick: (q: Question, k: number) => void;
   onNext: () => void;
   onTryLike: (q: Question) => void;
@@ -373,14 +525,15 @@ function QuestionView({
   const last = session.queue.indexOf(q.id) === session.queue.length - 1;
   // "Try one like it" is already queued right after this one?
   const likeQueued = Object.entries(session.retestOf).some(([id, of]) => of === q.id && session.queue.includes(id));
-  const likeAvailable = !right && !likeQueued && !!pickQuestion(q.concept, progress, new Set([...session.queue, q.id]));
+  const likeAvailable =
+    session.kind !== "placement" && !right && !likeQueued && !!pickQuestion(q.concept, progress, new Set([...session.queue, q.id]), likeTier(q));
   const shownLetter = (k: number) => LETTERS[order.indexOf(k)];
 
   return (
     <div className="space-y-4">
       <div className="flex flex-wrap gap-2 text-xs">
         <span className="rounded-full bg-(--color-accent)/15 px-2.5 py-1 font-medium text-(--color-accent-bright)">{concept?.name}</span>
-        <span className="rounded-full border border-(--color-border) px-2.5 py-1 text-(--color-text-dim)">{q.level}</span>
+        <span className="rounded-full border border-(--color-border) px-2.5 py-1 text-(--color-text-dim)">{TIER_NAME[q.tier]}</span>
         {isRetest && (
           <span className="rounded-full border border-amber-500/60 bg-amber-500/15 px-2.5 py-1 text-amber-200">Same idea as the one you missed</span>
         )}
@@ -584,16 +737,20 @@ function FlagQuestion({ q }: { q: Question }) {
 function SetResults({
   session,
   progress,
-  today,
+  marks,
+  course,
+  likeTier,
   onChange,
-  onMore,
+  starters,
   onExit,
 }: {
   session: Session;
   progress: Progress;
-  today: string;
+  marks: Marks;
+  course: UnitState[];
+  likeTier: (q: Question) => Tier;
   onChange: (s: Session) => void;
-  onMore: () => void;
+  starters: Starters;
   onExit: () => void;
 }) {
   const rows = session.queue.map((id) => {
@@ -605,8 +762,15 @@ function SetResults({
   // Ideas whose last answer in this set was wrong.
   const lastByConcept = new Map<string, (typeof rows)[number]>();
   for (const r of answered) lastByConcept.set(r.q.concept, r);
-  const stillMissed = [...lastByConcept.values()].filter((r) => !r.right);
-  const more = buildSet(progress, today, 5, new Set(session.queue));
+  const stillMissed = session.kind === "placement" ? [] : [...lastByConcept.values()].filter((r) => !r.right);
+
+  const unit = session.unit ? unitById(session.unit) : undefined;
+  const level = session.kind === "level" && unit && session.tier ? levelState(unit.id, session.tier, progress, marks) : null;
+  const next = nextUp(course, progress);
+  // Units this one's Basics just opened: open, and not touched yet.
+  const opened = level?.passed && session.tier === 1 && unit ? course.filter((u) => u.unit.needs.includes(unit.id) && !u.locked && !u.started) : [];
+  const placed = session.kind === "placement" ? placementResult(session) : 0;
+  const tryAgain = level && !level.passed && unit && session.tier ? { unit: unit.id, tier: session.tier } : null;
 
   return (
     <div className="space-y-4">
@@ -617,6 +781,21 @@ function SetResults({
         </p>
         {answered.length < rows.length && (
           <p className="text-sm text-(--color-text-dim)">{plural(rows.length - answered.length, "question")} not answered.</p>
+        )}
+        {level && unit && session.tier && (
+          <p className={"mt-2 text-sm " + (level.passed ? "font-semibold text-emerald-300" : "text-(--color-text-dim)")}>
+            {level.passed
+              ? `${TIER_NAME[session.tier]} of ${unit.name}: passed.`
+              : `${TIER_NAME[session.tier]} of ${unit.name}: ${level.right} of ${level.need} right so far. ${level.need - level.right} to go.`}
+          </p>
+        )}
+        {opened.length > 0 && <p className="mt-1 text-sm text-(--color-text)">Now open: {listed(opened.map((u) => u.unit.name))}.</p>}
+        {session.kind === "placement" && unit && (
+          <p className={"mt-2 text-sm " + (placed ? "font-semibold text-emerald-300" : "text-(--color-text-dim)")}>
+            {placed
+              ? `${unit.name}: you tested out of ${listed(([1, 2, 3, 4] as Tier[]).filter((t) => t <= placed && session.queue.some((id) => questionById(id)?.tier === t)).map((t) => TIER_NAME[t]))}.`
+              : `${unit.name}: no level skipped this time. The one you missed comes back in Review.`}
+          </p>
         )}
       </section>
 
@@ -646,23 +825,23 @@ function SetResults({
       {stillMissed.length > 0 && (
         <section className="space-y-2 rounded-xl border border-red-500/40 bg-red-500/10 p-4">
           <p className="text-sm text-(--color-text)">
-            {stillMissed.length === 1 ? "This idea comes back" : "These ideas come back"} first next time. Or try one like it now:
+            {stillMissed.length === 1 ? "This idea comes back" : "These ideas come back"} in Review until you get {stillMissed.length === 1 ? "it" : "them"} right.
           </p>
           {stillMissed.map((r) => {
-            const canTry = !!pickQuestion(r.q.concept, progress, new Set(session.queue));
+            // Small levels can run out of other questions on an idea; then it's "Try again" or Review.
+            if (!pickQuestion(r.q.concept, progress, new Set(session.queue), likeTier(r.q))) return null;
             return (
               <button
                 key={r.q.concept}
                 type="button"
-                disabled={!canTry}
                 onClick={() => {
-                  const next = addRetest(session, r.q.id, progress);
-                  onChange({ ...next, i: next.queue.indexOf(r.q.id) + 1 });
+                  const after = addRetest(session, r.q.id, progress, likeTier(r.q));
+                  onChange({ ...after, i: after.queue.indexOf(r.q.id) + 1 });
                 }}
-                className="flex min-h-11 w-full items-center gap-2 rounded-lg border border-(--color-border) bg-(--color-bg-elev) px-3 text-left text-sm text-(--color-text) hover:bg-white/5 disabled:opacity-50"
+                className="flex min-h-11 w-full items-center gap-2 rounded-lg border border-(--color-border) bg-(--color-bg-elev) px-3 text-left text-sm text-(--color-text) hover:bg-white/5"
               >
                 <span className="flex-1">{conceptById(r.q.concept)?.name}</span>
-                <span className="shrink-0 text-xs text-(--color-accent-bright)">{canTry ? "Try one like it" : "No other question yet"}</span>
+                <span className="shrink-0 text-xs text-(--color-accent-bright)">Try one like it</span>
               </button>
             );
           })}
@@ -670,21 +849,19 @@ function SetResults({
       )}
 
       <div className="flex flex-wrap gap-2">
-        {more.length > 0 && (
-          <button
-            type="button"
-            onClick={onMore}
-            className="min-h-12 flex-1 rounded-xl bg-(--color-accent) px-4 font-semibold text-(--color-accent-ink) hover:bg-(--color-accent-bright)"
-          >
-            {more.length} more
+        {tryAgain ? (
+          <button type="button" onClick={() => starters.level(tryAgain.unit, tryAgain.tier)} className={"min-h-12 flex-1 rounded-xl px-4 " + PRIMARY}>
+            Try again
           </button>
+        ) : (
+          next && (
+            <button type="button" onClick={() => starters.level(next.unit.id, next.tier)} className={"min-h-12 flex-1 rounded-xl px-4 py-1.5 " + PRIMARY}>
+              Next: {next.unit.name}, {TIER_NAME[next.tier]}
+            </button>
+          )
         )}
-        <button
-          type="button"
-          onClick={onExit}
-          className="min-h-12 flex-1 rounded-xl border border-(--color-border) px-4 font-semibold text-(--color-text-dim) hover:bg-white/5"
-        >
-          Rule ideas
+        <button type="button" onClick={onExit} className={"min-h-12 flex-1 rounded-xl px-4 " + SECONDARY}>
+          Course
         </button>
       </div>
     </div>

@@ -29,7 +29,10 @@ for (let i = 0; i < names.length; i += 75) {
     const face = c.card_faces?.[0] ?? c;
     const name = batch.find((n) => n === c.name || n === face.name) ?? c.name;
     const pt = face.power !== undefined ? ` ${face.power}/${face.toughness}` : "";
-    out[name] = { cost: face.mana_cost ?? c.mana_cost ?? "", type: `${face.type_line ?? c.type_line}${pt}`, text: face.oracle_text ?? c.oracle_text ?? "" };
+    // Two-faced cards: the other face's text follows the front's, under its own name.
+    const back = (c.card_faces ?? []).slice(1).map((f) => `${f.name} (other face): ${f.oracle_text}`);
+    const text = [face.oracle_text ?? c.oracle_text ?? "", ...back].join("\n");
+    out[name] = { cost: face.mana_cost ?? c.mana_cost ?? "", type: `${face.type_line ?? c.type_line}${pt}`, text };
   }
   await new Promise((r) => setTimeout(r, 500));
 }

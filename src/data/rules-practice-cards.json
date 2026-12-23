@@ -19,10 +19,25 @@
     "type": "Instant",
     "text": "Draw three cards, then put two cards from your hand on top of your library in any order."
   },
+  "Celestial Colonnade": {
+    "cost": "",
+    "type": "Land",
+    "text": "This land enters tapped.\n{T}: Add {W} or {U}.\n{3}{W}{U}: Until end of turn, this land becomes a 4/4 white and blue Elemental creature with flying and vigilance. It's still a land."
+  },
   "Containment Priest": {
     "cost": "{1}{W}",
     "type": "Creature — Human Cleric 2/2",
     "text": "Flash\nIf a nontoken creature would enter and it wasn't cast, exile it instead."
+  },
+  "Dack Fayden": {
+    "cost": "{1}{U}{R}",
+    "type": "Legendary Planeswalker — Dack",
+    "text": "+1: Target player draws two cards, then discards two cards.\n−2: Gain control of target artifact.\n−6: You get an emblem with \"Whenever you cast a spell that targets one or more permanents, gain control of those permanents.\""
+  },
+  "Dauthi Voidwalker": {
+    "cost": "{B}{B}",
+    "type": "Creature — Dauthi Rogue 3/2",
+    "text": "Shadow (This creature can block or be blocked by only creatures with shadow.)\nIf a card would be put into an opponent's graveyard from anywhere, instead exile it with a void counter on it.\n{T}, Sacrifice this creature: Choose an exiled card an opponent owns with a void counter on it. You may play it this turn without paying its mana cost."
   },
   "Displacer Kitten": {
     "cost": "{3}{U}",
@@ -34,10 +49,20 @@
     "type": "Legendary Creature — Eldrazi 15/15",
     "text": "This spell can't be countered.\nWhen you cast this spell, take an extra turn after this one.\nFlying, protection from spells that are one or more colors, annihilator 6\nWhen Emrakul is put into a graveyard from anywhere, its owner shuffles their graveyard into their library."
   },
+  "Fable of the Mirror-Breaker": {
+    "cost": "{2}{R}",
+    "type": "Enchantment — Saga",
+    "text": "(As this Saga enters and after your draw step, add a lore counter.)\nI — Create a 2/2 red Goblin Shaman creature token with \"Whenever this token attacks, create a Treasure token.\"\nII — You may discard up to two cards. If you do, draw that many cards.\nIII — Exile this Saga, then return it to the battlefield transformed under your control.\nReflection of Kiki-Jiki (other face): {1}, {T}: Create a token that's a copy of another target nonlegendary creature you control, except it has haste. Sacrifice it at the beginning of the next end step."
+  },
   "Fatal Push": {
     "cost": "{B}",
     "type": "Instant",
     "text": "Destroy target creature if it has mana value 2 or less.\nRevolt — Destroy that creature if it has mana value 4 or less instead if a permanent left the battlefield under your control this turn."
+  },
+  "Figure of Destiny": {
+    "cost": "{R/W}",
+    "type": "Creature — Kithkin 1/1",
+    "text": "{R/W}: This creature becomes a Kithkin Spirit with base power and toughness 2/2.\n{R/W}{R/W}{R/W}: If this creature is a Spirit, it becomes a Kithkin Spirit Warrior with base power and toughness 4/4.\n{R/W}{R/W}{R/W}{R/W}{R/W}{R/W}: If this creature is a Warrior, it becomes a Kithkin Spirit Warrior Avatar with base power and toughness 8/8, flying, and first strike."
   },
   "Flooded Strand": {
     "cost": "",
@@ -74,10 +99,20 @@
     "type": "Creature — Merfolk Pirate 3/2",
     "text": "Flash\nIf an opponent would draw a card except the first one they draw in each of their draw steps, instead you create a Treasure token. (It's an artifact with \"{T}, Sacrifice this token: Add one mana of any color.\")"
   },
+  "Lavaspur Boots": {
+    "cost": "{1}",
+    "type": "Artifact — Equipment",
+    "text": "Equipped creature gets +1/+0 and has haste and ward {1}. (Whenever it becomes the target of a spell or ability an opponent controls, counter it unless that player pays {1}.)\nEquip {1}"
+  },
   "Lightning Bolt": {
     "cost": "{R}",
     "type": "Instant",
     "text": "Lightning Bolt deals 3 damage to any target."
+  },
+  "Luminarch Aspirant": {
+    "cost": "{1}{W}",
+    "type": "Creature — Human Cleric 1/1",
+    "text": "At the beginning of combat on your turn, put a +1/+1 counter on target creature you control."
   },
   "Mana Drain": {
     "cost": "{U}{U}",
@@ -93,6 +128,11 @@
     "cost": "{1}{G}",
     "type": "Enchantment",
     "text": "At the beginning of each player's upkeep, that player chooses target player who controls more creatures than they do and is their opponent. The first player may reveal cards from the top of their library until they reveal a creature card. If the first player does, that player puts that card onto the battlefield and all other cards revealed this way into their graveyard."
+  },
+  "Oko, Thief of Crowns": {
+    "cost": "{1}{G}{U}",
+    "type": "Legendary Planeswalker — Oko",
+    "text": "+2: Create a Food token. (It's an artifact with \"{2}, {T}, Sacrifice this token: You gain 3 life.\")\n+1: Target artifact or creature loses all abilities and becomes a green Elk creature with base power and toughness 3/3.\n−5: Exchange control of target artifact or creature you control and target creature an opponent controls with power 3 or less."
   },
   "Orcish Bowmasters": {
     "cost": "{1}{B}",
@@ -139,10 +179,20 @@
     "type": "Enchantment",
     "text": "{R}: You may put a creature card from your hand onto the battlefield. That creature gains haste. Sacrifice the creature at the beginning of the next end step."
   },
+  "Sol Ring": {
+    "cost": "{1}",
+    "type": "Artifact",
+    "text": "{T}: Add {C}{C}."
+  },
   "Subtlety": {
     "cost": "{2}{U}{U}",
     "type": "Creature — Elemental Incarnation 3/3",
     "text": "Flash\nFlying\nWhen this creature enters, choose up to one target creature spell or planeswalker spell. Its owner puts it on their choice of the top or bottom of their library.\nEvoke—Exile a blue card from your hand."
+  },
+  "Sunfall": {
+    "cost": "{3}{W}{W}",
+    "type": "Sorcery",
+    "text": "Exile all creatures. Incubate X, where X is the number of creatures exiled this way. (Create an Incubator token with X +1/+1 counters on it and \"{2}: Transform this token.\" It transforms into a 0/0 Phyrexian artifact creature.)"
   },
   "Swords to Plowshares": {
     "cost": "{W}",
@@ -159,10 +209,35 @@
     "type": "Creature — Merfolk Wizard 1/3",
     "text": "When this creature enters, look at the top X cards of your library, where X is your devotion to blue. Put up to one of them on top of your library and the rest on the bottom of your library in a random order. If X is greater than or equal to the number of cards in your library, you win the game. (Each {U} in the mana costs of permanents you control counts toward your devotion to blue.)"
   },
+  "The One Ring": {
+    "cost": "{4}",
+    "type": "Legendary Artifact",
+    "text": "Indestructible\nWhen The One Ring enters, if you cast it, you gain protection from everything until your next turn.\nAt the beginning of your upkeep, you lose 1 life for each burden counter on The One Ring.\n{T}: Put a burden counter on The One Ring, then draw a card for each burden counter on The One Ring."
+  },
+  "Thraben Inspector": {
+    "cost": "{W}",
+    "type": "Creature — Human Soldier 1/2",
+    "text": "When this creature enters, investigate. (Create a Clue token. It's an artifact with \"{2}, Sacrifice this token: Draw a card.\")"
+  },
+  "Ulvenwald Oddity": {
+    "cost": "{2}{G}{G}",
+    "type": "Creature — Beast 4/4",
+    "text": "Trample, haste\n{5}{G}{G}: Transform this creature.\nUlvenwald Behemoth (other face): Trample, haste\nOther creatures you control get +1/+1 and have trample and haste."
+  },
+  "Umezawa's Jitte": {
+    "cost": "{2}",
+    "type": "Legendary Artifact — Equipment",
+    "text": "Whenever equipped creature deals combat damage, put two charge counters on Umezawa's Jitte.\nRemove a charge counter from Umezawa's Jitte: Choose one —\n• Equipped creature gets +2/+2 until end of turn.\n• Target creature gets -1/-1 until end of turn.\n• You gain 2 life.\nEquip {2}"
+  },
   "Unholy Heat": {
     "cost": "{R}",
     "type": "Instant",
     "text": "Unholy Heat deals 2 damage to target creature or planeswalker.\nDelirium — Unholy Heat deals 6 damage instead if there are four or more card types among cards in your graveyard."
+  },
+  "Urza's Saga": {
+    "cost": "",
+    "type": "Enchantment Land — Urza's Saga",
+    "text": "(As this Saga enters and after your draw step, add a lore counter. Sacrifice after III.)\nI — This Saga gains \"{T}: Add {C}.\"\nII — This Saga gains \"{2}, {T}: Create a 0/0 colorless Construct artifact creature token with 'This token gets +1/+1 for each artifact you control.'\"\nIII — Search your library for an artifact card with mana cost {0} or {1}, put it onto the battlefield, then shuffle."
   },
   "Vengevine": {
     "cost": "{2}{G}{G}",
