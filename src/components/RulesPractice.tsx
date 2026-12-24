@@ -269,7 +269,7 @@ function Course({
           ))}
         </ul>
         <p className="mt-3 text-xs text-(--color-text-dim)">
-          {QUESTIONS.length} questions built from your cube's cards, each checked against the {CHECKED_AGAINST}. Miss one and its idea comes back
+          {QUESTIONS.length} questions, mostly built from your cube's cards, each checked against the {CHECKED_AGAINST}. Miss one and its idea comes back
           in Review until you get it right.
         </p>
       </section>
