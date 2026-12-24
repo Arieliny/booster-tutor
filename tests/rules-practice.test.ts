@@ -65,6 +65,14 @@ function passLevel(progress: Progress, unit: string, tier: Tier): Progress {
   return answer(progress, Object.fromEntries(unitQuestions(unit, tier).map((q) => [q.id, true])));
 }
 
+/** A passed level, then just enough of its questions missed to fall one short of the pass mark. */
+function passThenSlip(unit: string, tier: Tier): Progress {
+  const passed = passLevel({}, unit, tier);
+  const { right, need } = levelState(unit, tier, passed, {});
+  const missed = unitQuestions(unit, tier).slice(0, right - need + 1);
+  return answer(passed, Object.fromEntries(missed.map((q) => [q.id, false])), 500);
+}
+
 const unitState = (unit: string, progress: Progress, marks: Marks = {}) => courseState(progress, marks).find((u) => u.unit.id === unit)!;
 
 describe("the question bank", () => {
@@ -191,9 +199,9 @@ describe("levels and units", () => {
   });
 
   it("a later miss takes the question back out of the count", () => {
-    const first = unitQuestions("stack", 1)[0].id;
-    const progress = answer(passLevel({}, "stack", 1), { [first]: false });
-    expect(levelState("stack", 1, progress, {})).toMatchObject({ right: 3, passed: false });
+    const progress = passThenSlip("stack", 1);
+    const { need } = levelState("stack", 1, progress, {});
+    expect(levelState("stack", 1, progress, {})).toMatchObject({ right: need - 1, passed: false });
     expect(unitState("stack", progress).current).toBe(1);
   });
 
@@ -211,7 +219,7 @@ describe("levels and units", () => {
     const mark = markAfterAnswer("stack", passed, {}, 500);
     expect(mark).toEqual({ t: 500, placed: 0, best: 1 });
     expect(markAfterAnswer("stack", passed, { stack: mark! }, 600)).toBeNull();
-    const missed = answer(passed, { [unitQuestions("stack", 1)[0].id]: false });
+    const missed = passThenSlip("stack", 1);
     expect(unitState("triggers", missed, {}).locked).toBe(true);
     expect(unitState("triggers", missed, { stack: mark! }).locked).toBe(false);
   });
@@ -276,15 +284,20 @@ describe("a level's set", () => {
   });
 
   it("brings back the ones missed, filled up to three with ones already right", () => {
-    const [a, b, c, d] = unitQuestions("stack", 1).map((q) => q.id);
-    const progress = answer({}, { [a]: true, [b]: true, [c]: false, [d]: true });
+    const [a, b, c] = unitQuestions("stack", 1).map((q) => q.id);
+    // Every question answered right in order, then the third one missed.
+    const progress = answer(passLevel({}, "stack", 1), { [c]: false }, 500);
     // The miss first, then the two answered right longest ago.
     expect(buildLevelSet("stack", 1, progress)).toEqual([c, a, b]);
   });
 
-  it("is practice on the whole level, oldest first, once nothing is left to fix", () => {
+  it("is a full set of practice, oldest first, once nothing is left to fix", () => {
     const progress = passLevel({}, "stack", 1);
-    expect(buildLevelSet("stack", 1, progress)).toEqual(unitQuestions("stack", 1).map((q) => q.id));
+    expect(buildLevelSet("stack", 1, progress)).toEqual(
+      unitQuestions("stack", 1)
+        .slice(0, 5)
+        .map((q) => q.id),
+    );
   });
 });
 

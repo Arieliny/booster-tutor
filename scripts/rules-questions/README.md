@@ -30,6 +30,9 @@ automatic check, a human-level read against the rules, and a blind check.
 7. **Fix, merge, test**: strip `evidence`, then
    `node scripts/rules-questions/merge.cjs src/data/rules-practice.json accepted.json`,
    `node --use-system-ca scripts/build-rules-practice-cards.mjs`, `npm test`.
+   `npm test` checks every cited rule number against `data/cr.json`, which is not in git and can be
+   older than the rules the questions were written from. Refresh it from the same text first:
+   `node scripts/rules-questions/local-cr.mjs <work folder>/rules.txt`.
 
 ## Batch record
 
@@ -37,8 +40,16 @@ automatic check, a human-level read against the rules, and a blind check.
 |---|---|---|---|---|---|---|
 | 2026-12-23 | all (first 38, written by hand) | 38 | 38 | 38 | agreed 37 of 38, 1 impossible scene rewritten | about 108k (checker only) |
 | 2026-12-24 | layers, copy, control | about 59 | 64 | 64 | agreed 64 of 64, 3 wording fixes | 501k + 339k = 840k |
+| 2026-12-24 | the other eight units | about 91 | 99 | 98 | agreed 98 of 98, 2 wording fixes | 777k + 510k = 1,287k |
 
 Batch of 2026-12-24: three Opus writers and three Opus checkers. The writers dropped 19
 ideas themselves (duplicates, or points the rules did not settle). One question
 (`kaito-under-dress-down`) was reworded so its answer no longer depends on whether Kaito
 keeps hexproof, which rests on a fine reading of 613.6 against 613.8.
+
+Second batch of 2026-12-24: four Opus writers (two units each, one card pack each) and four
+Opus checkers. One question was dropped because two writers had written the same case. Both
+batches came to about 13,000 tokens for each question kept.
+
+When several writers work at once, compare their drafts for the same case told twice before
+the blind check. Seeds given to more than one writer are the usual cause.

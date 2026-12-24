@@ -27,7 +27,7 @@ for (const f of files) {
     if (!Array.isArray(q.scene) || !q.scene.length || !Array.isArray(q.why) || !q.why.length) say(f, q.id, "scene/why must be arrays");
     for (const n of q.cards || []) if (!cards[n]) say(f, q.id, "card not in pack: " + n);
     const all = [...q.scene, q.q, ...q.opts, ...q.why].join(" ");
-    for (const n of Object.keys(cards)) { const short = n.split(",")[0]; if (all.includes(short) && !q.cards.includes(n) && short.length > 4 && !q.cards.some((c) => c.includes(short))) say(f, q.id, "mentions a card missing from cards[]: " + n); }
+    for (const n of Object.keys(cards)) { const short = n.split(",")[0]; if (new RegExp("(^|[^A-Za-z])" + short.replace(/[.*+?^${}()|[\]\\]/g, "\\if (all.includes(short) && ") + "([^A-Za-z]|$)").test(all) && !q.cards.includes(n) && short.length > 4 && !q.cards.some((c) => c.includes(short))) say(f, q.id, "mentions a card missing from cards[]: " + n); }
     if (/\u2014/.test(all)) say(f, q.id, "em dash");
     if (/enters the battlefield/i.test(all)) say(f, q.id, "old wording 'enters the battlefield'");
     const sl = q.scene.join(" ").length; if (sl > 420) say(f, q.id, "long scene " + sl);
