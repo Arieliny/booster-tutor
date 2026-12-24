@@ -8,7 +8,8 @@
     "build": "tsc -b && vite build",
     "lint": "eslint .",
     "preview": "vite preview",
-    "test": "vitest run"
+    "test": "vitest run",
+    "practice-results": "node --use-system-ca --env-file-if-exists=.env.local scripts/rules-questions/results.mjs"
   },
   "dependencies": {
     "@anthropic-ai/sdk": "^0.133.0",

@@ -4,6 +4,18 @@ Questions in `src/data/rules-practice.json` are never written live in front of t
 Each batch goes through four checks before it is merged: the writer's own evidence, an
 automatic check, a human-level read against the rules, and a blind check.
 
+## Aim a batch at what was missed
+
+`npm run practice-results` prints the owner's own results from the live database: levels
+passed per unit, the ideas missed (those still to get right first), the questions last
+answered wrong, and the ideas with no fresh questions left. Start a batch from that list.
+
+It can only read. It uses Upstash's read-only key from `.env.local`
+(`BT_READONLY_REDIS_URL`, `BT_READONLY_REDIS_TOKEN`; in Vercel > Storage these are
+`KV_REST_API_URL` and `KV_REST_API_READ_ONLY_TOKEN`), refuses to run with a full-access
+key, and sends three fixed commands (`results.mjs`). The report itself is in
+`results-summary.mjs`, tested in `tests/practice-results.test.ts`.
+
 ## Steps
 
 1. **Work folder** (outside the repo, any scratch folder):
